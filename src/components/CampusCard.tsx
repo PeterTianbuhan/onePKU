@@ -1,5 +1,5 @@
 import { expiry, money } from "../lib/api";
-import landscape from "../assets/campus-card-school.webp";
+import landscape from "../assets/campus-card-school-v2.png";
 
 export type Card = {
   name: string;
@@ -9,7 +9,6 @@ export type Card = {
   expires: string;
 };
 
-/** 校园卡的卡面：湖景做底，上面是余额、状态与有效期。 */
 export default function CampusCard({ card }: { card: Card }) {
   return (
     <div className="campus-card-face">
@@ -32,9 +31,13 @@ export default function CampusCard({ card }: { card: Card }) {
           <span>¥</span>
           {money(card.balance)}
         </div>
-        {card.expires && (
-          <span className="card-validity">有效期至 {expiry(card.expires)}</span>
-        )}
+        <div className="campus-card-bottom">
+          {card.expires && (
+            <span className="card-validity">
+              有效期至 {expiry(card.expires)}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

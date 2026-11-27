@@ -78,7 +78,7 @@ function mount(title: string) {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <LocalMaterials course="_1_1" login={() => {}} />
+      <LocalMaterials course="_1_1" search="" login={() => {}} />
     </QueryClientProvider>,
   );
   return finish;
