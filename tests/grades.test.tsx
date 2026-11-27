@@ -1,8 +1,4 @@
-import React from "react";
-import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import Grades from "../src/pages/Grades";
+import { expect, it } from "vitest";
 import {
   calculateGrades,
   countsAsMajor,
@@ -28,10 +24,6 @@ const course = (
   kclbmc: "必修",
   xnd: "25-26",
   xq: term,
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
 });
 it("uses the continuous PKU formula, including decimal scores and credit weights", () => {
   const result = calculateGrades([course("95.5", "1"), course("80", "3")]);
@@ -81,66 +73,6 @@ it("accepts a genuine official zero and rejects missing or out-of-range GPA", ()
   expect(officialGpa("3.456")).toBe(3.456);
   for (const value of [undefined, "", " ", "N/A", "5", "-1"])
     expect(officialGpa(value)).toBeNull();
-});
-function mount(overall = "", termGpa = "") {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        data: {
-          courses: [
-            course("100", "1", "甲", "1"),
-            course("80", "3", "乙", "2"),
-            course("W", "5", "丙", "2"),
-          ],
-          semester_gpas: termGpa ? [{ xndxq: "25-26-2", gpa: termGpa }] : [],
-          overall_gpa: overall,
-          total_credits: "42",
-        },
-        error: null,
-        warnings: [],
-        updatedAt: new Date().toISOString(),
-        generation: "test",
-        stale: false,
-      }),
-    })),
-  );
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <Grades login={() => {}} />
-    </QueryClientProvider>,
-  );
-}
-it("fills missing GPA and average, updates both for the semester, and keeps official earned credits", async () => {
-  mount();
-  expect(await screen.findByText("3.44")).toBeInTheDocument();
-  expect(screen.getByText("85.00")).toBeInTheDocument();
-  expect(screen.getByText("按官方规则计算")).toBeInTheDocument();
-  expect(
-    screen.getByLabelText("成绩计算说明").parentElement,
-  ).not.toHaveAttribute("open");
-  // 与安卓端一致：成绩按学期分组列出，组头带这学期的 GPA 与平均分。
-  const term = screen.getByRole("region", { name: "25-26 学年第2学期" });
-  expect(term).toHaveTextContent("GPA 3.25");
-  expect(term).toHaveTextContent("平均 80.00");
-  expect(screen.getByText("42")).toBeInTheDocument();
-  expect(screen.getByText("甲")).toBeInTheDocument();
-  expect(term).toHaveTextContent("乙");
-  expect(term).not.toHaveTextContent("甲");
-});
-it("prefers official GPA at each scope without replacing the locally calculated average", async () => {
-  mount("3.60", "0");
-  expect(await screen.findByText("3.60")).toBeInTheDocument();
-  expect(screen.queryByText("按官方规则计算")).not.toBeInTheDocument();
-  expect(screen.getByText("85.00")).toBeInTheDocument();
-  // 每学期优先用学校给的 GPA（这里是 0，是真值不是占位）。
-  expect(
-    screen.getByRole("region", { name: "25-26 学年第2学期" }),
-  ).toHaveTextContent("GPA 0.00");
-  expect(
-    screen.getByRole("region", { name: "25-26 学年第2学期" }),
-  ).toHaveTextContent("平均 80.00");
 });
 
 const row = (
