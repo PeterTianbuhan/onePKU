@@ -1,7 +1,7 @@
 //! Local resource snapshots. Cache-first/TTL/stale conventions follow PkuClaw's
 //! pku3b cache contract; credentials remain in PKU CLI, never in this snapshot.
 use crate::platform::PrivateOpenOptions;
-#[cfg(unix)]
+#[cfg(all(unix, test))]
 use std::os::unix::fs::PermissionsExt;
 use super::*;
 use std::{

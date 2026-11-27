@@ -1,6 +1,6 @@
 //! Durable subtitles, independent of the video cache and replaceable ASR engines.
 use crate::platform::PrivateOpenOptions;
-#[cfg(unix)]
+#[cfg(all(unix, test))]
 use std::os::unix::fs::PermissionsExt;
 use super::*;
 use std::{

@@ -1,6 +1,6 @@
 //! Explicit user-triggered writes. Durable records prevent automatic resends.
 use crate::platform::PrivateOpenOptions;
-#[cfg(unix)]
+#[cfg(all(unix, test))]
 use std::os::unix::fs::PermissionsExt;
 use super::*;
 use fs2::FileExt;
