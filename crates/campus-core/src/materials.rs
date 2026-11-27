@@ -1,6 +1,6 @@
 //! Course-local files: OS-selected imports and ID-scoped open/trash operations.
-use crate::platform::PrivateOpenOptions;
 use super::*;
+use crate::platform::PrivateOpenOptions;
 use std::{
     fs::{self, OpenOptions},
     io::{Read, Write},
@@ -44,7 +44,8 @@ fn sidecar(path: &Path) -> PathBuf {
 }
 fn source_label(path: &Path) -> &'static str {
     let meta = sidecar(path);
-    if fs::symlink_metadata(&meta).is_ok_and(|m| m.is_file() && !platform::is_link(&m) && m.len() <= 65536)
+    if fs::symlink_metadata(&meta)
+        .is_ok_and(|m| m.is_file() && !platform::is_link(&m) && m.len() <= 65536)
     {
         if let Ok(value) = fs::read(&meta)
             .and_then(|b| serde_json::from_slice::<Value>(&b).map_err(std::io::Error::other))
@@ -72,7 +73,9 @@ fn source_label(path: &Path) -> &'static str {
 // attachment identity; school URLs and source metadata stay on this machine.
 #[cfg(test)]
 fn source_attachment(path: &Path, generation: &str, course: Option<&Value>) -> Option<String> {
-    source_attachments(path, generation, course).into_iter().next()
+    source_attachments(path, generation, course)
+        .into_iter()
+        .next()
 }
 fn source_attachments(path: &Path, generation: &str, course: Option<&Value>) -> Vec<String> {
     source_identities(path, generation, course).unwrap_or_default()
@@ -101,13 +104,29 @@ fn source_identities(path: &Path, generation: &str, course: Option<&Value>) -> O
         // A scoped course ID survives corrected semester labels and course names.
         // Name-only legacy provenance is accepted only in the matching term.
         if !recorded_course.ends_with(&format!(" {id}"))
-            && (recorded_course != name || course["semester"].as_str()? != recorded_semester) {
+            && (recorded_course != name || course["semester"].as_str()? != recorded_semester)
+        {
             return None;
         }
-        identities.push(downloads::attachment_id(generation, source, &scoped_course, course["semester"].as_str()?));
-        identities.push(downloads::attachment_id(generation, source, &scoped_course, recorded_semester));
+        identities.push(downloads::attachment_id(
+            generation,
+            source,
+            &scoped_course,
+            course["semester"].as_str()?,
+        ));
+        identities.push(downloads::attachment_id(
+            generation,
+            source,
+            &scoped_course,
+            recorded_semester,
+        ));
     }
-    identities.push(downloads::attachment_id(generation, source, recorded_course, recorded_semester));
+    identities.push(downloads::attachment_id(
+        generation,
+        source,
+        recorded_course,
+        recorded_semester,
+    ));
     identities.dedup();
     Some(identities)
 }
@@ -157,7 +176,9 @@ fn scan(dir: &Path, generation: &str, course: Option<&Value>) -> Result<Vec<Valu
 // New writes use the current course label. Reads also include older folders for
 // the same Blackboard course ID; no files are moved when metadata is corrected.
 pub(crate) fn course_directories(root: &Path, course: &Value) -> Result<Vec<PathBuf>> {
-    let id = course["id"].as_str().ok_or_else(|| anyhow!("invalid course"))?;
+    let id = course["id"]
+        .as_str()
+        .ok_or_else(|| anyhow!("invalid course"))?;
     valid_id(id)?;
     let name = course["name"].as_str().unwrap_or("课程");
     let semester = course["semester"].as_str().unwrap_or("未标注学期");
@@ -167,23 +188,32 @@ pub(crate) fn course_directories(root: &Path, course: &Value) -> Result<Vec<Path
     for term in fs::read_dir(root)?.take(1000) {
         let term = term?;
         let meta = fs::symlink_metadata(term.path())?;
-        if !meta.is_dir() || platform::is_link(&meta) { continue; }
+        if !meta.is_dir() || platform::is_link(&meta) {
+            continue;
+        }
         for entry in fs::read_dir(term.path())?.take(10000) {
             let entry = entry?;
             let path = entry.path();
             let meta = fs::symlink_metadata(&path)?;
-            if !meta.is_dir() || platform::is_link(&meta) || dirs.contains(&path) { continue; }
+            if !meta.is_dir() || platform::is_link(&meta) || dirs.contains(&path) {
+                continue;
+            }
             let folder = entry.file_name().to_string_lossy().into_owned();
-            let name_only = term.file_name() == std::ffi::OsStr::new(&downloads::folder_component(semester))
+            let name_only = term.file_name()
+                == std::ffi::OsStr::new(&downloads::folder_component(semester))
                 && folder == downloads::folder_component(name);
-            if folder.ends_with(&format!(" {id}")) || name_only { dirs.push(path); }
+            if folder.ends_with(&format!(" {id}")) || name_only {
+                dirs.push(path);
+            }
         }
     }
     Ok(dirs)
 }
 fn resolve_in_directories(dirs: &[PathBuf], generation: &str, id: &str) -> Result<PathBuf> {
     for dir in dirs {
-        if let Ok(path) = resolve(dir, generation, id) { return Ok(path); }
+        if let Ok(path) = resolve(dir, generation, id) {
+            return Ok(path);
+        }
     }
     bail!("LOCAL_MATERIAL: 资料已移动或变化，请刷新后重试")
 }
@@ -221,7 +251,9 @@ fn import_file(dir: &Path, source: &Path, course: &Value) -> Result<(Value, bool
     }
     let mut input = platform::open_regular_file(source)?;
     let opened = input.metadata()?;
-    if platform::file_identity(&input)? != platform::file_identity(&platform::open_regular_file(source)?)? {
+    if platform::file_identity(&input)?
+        != platform::file_identity(&platform::open_regular_file(source)?)?
+    {
         bail!("LOCAL_MATERIAL: 文件已变化，请重新选择");
     }
     let temp = Temporary(dir.join(format!(
@@ -258,7 +290,8 @@ fn import_file(dir: &Path, source: &Path, course: &Value) -> Result<(Value, bool
     output.sync_all()?;
     let digest = format!("{:x}", hash.finalize());
     let path = downloads::finish_archive(&temp.0, dir, &name, &digest)?;
-    let reused = platform::file_identity(&platform::open_regular_file(&path)?)? != platform::file_identity(&output)?;
+    let reused = platform::file_identity(&platform::open_regular_file(&path)?)?
+        != platform::file_identity(&output)?;
     // Keep existing provenance when an identical teaching download is reused.
     let metadata = json!({"name":path.file_name().unwrap().to_string_lossy(),"course":course["name"],"courseId":course["id"],"semester":course["semester"],"source":"local","sha256":digest,"size":size,"addedAt":chrono::Utc::now().to_rfc3339()});
     match OpenOptions::new()
@@ -318,11 +351,16 @@ impl Core {
         let dirs = course_directories(&downloads::download_root()?, &metadata)?;
         let _guard = self.materials_lock.lock().unwrap();
         let mut rows = vec![];
-        for dir in dirs { rows.extend(scan(&dir, &fingerprint("course"), Some(&metadata))?); }
+        for dir in dirs {
+            rows.extend(scan(&dir, &fingerprint("course"), Some(&metadata))?);
+        }
         Ok(json!(rows))
     }
     async fn material_directories(&self, course: &str) -> Result<Vec<PathBuf>> {
-        course_directories(&downloads::download_root()?, &self.material_course(course).await?)
+        course_directories(
+            &downloads::download_root()?,
+            &self.material_course(course).await?,
+        )
     }
     pub fn import_course_files(
         self: &Arc<Self>,
@@ -377,7 +415,11 @@ impl Core {
             bail!("LOCAL_MATERIAL: 账号已变化，请刷新课程");
         }
         let path = resolve_in_directories(&dirs, &generation, id)?;
-        let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        let ext = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase();
         let mime = match ext.as_str() {
             "pdf" => "application/pdf",
             "png" => "image/png",
@@ -393,7 +435,10 @@ impl Core {
         }
         let mut bytes = Vec::new();
         file.take(LIMIT + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > LIMIT || resolve_in_directories(&dirs, &generation, id)? != path || generation != fingerprint("course") {
+        if bytes.len() as u64 > LIMIT
+            || resolve_in_directories(&dirs, &generation, id)? != path
+            || generation != fingerprint("course")
+        {
             bail!("LOCAL_MATERIAL: 文件或账号已变化，请刷新后重试");
         }
         Ok(json!({"mime":mime,"base64":base64::engine::general_purpose::STANDARD.encode(bytes)}))
@@ -432,7 +477,9 @@ mod tests {
         let core = Core::default();
         let source = "https://course.pku.edu.cn/bbcswebdav/courses/_1_1/HW1.md";
         let metadata = json!({"id":"_1_1","name":"测试课 (A)","semester":"26-27学年第1学期"});
-        let mut old = vec![json!({"course_id":"_1_1","course_name":"测试课","attachments":[{"name":"HW1.md","url":source}]})];
+        let mut old = vec![
+            json!({"course_id":"_1_1","course_name":"测试课","attachments":[{"name":"HW1.md","url":source}]}),
+        ];
         let mut current = old.clone();
         study::apply_course_metadata(&mut current[0], &metadata);
         core.register_files(&mut old);
@@ -445,19 +492,37 @@ mod tests {
         fs::create_dir_all(&old_dir).unwrap();
         let file = old_dir.join("HW1.md");
         fs::write(&file, "# homework\nexisting download").unwrap();
-        fs::write(sidecar(&file), serde_json::to_vec(&json!({
-            "source":source,"course":"测试课 _1_1","semester":"未标注学期"
-        })).unwrap()).unwrap();
+        fs::write(
+            sidecar(&file),
+            serde_json::to_vec(&json!({
+                "source":source,"course":"测试课 _1_1","semester":"未标注学期"
+            }))
+            .unwrap(),
+        )
+        .unwrap();
         let dirs = course_directories(&root, &metadata).unwrap();
-        assert_eq!(dirs[0], downloads::archive_directory_at(&root, "26-27学年第1学期", "测试课 (A) _1_1"));
-        let rows = dirs.iter().flat_map(|dir| scan(dir, &generation, Some(&metadata)).unwrap()).collect::<Vec<_>>();
+        assert_eq!(
+            dirs[0],
+            downloads::archive_directory_at(&root, "26-27学年第1学期", "测试课 (A) _1_1")
+        );
+        let rows = dirs
+            .iter()
+            .flat_map(|dir| scan(dir, &generation, Some(&metadata)).unwrap())
+            .collect::<Vec<_>>();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["downloadId"], current_id);
-        assert!(rows[0]["downloadIds"].as_array().unwrap().iter().any(|id| id == old_id));
+        assert!(rows[0]["downloadIds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|id| id == old_id));
         let local_id = rows[0]["id"].as_str().unwrap();
         let resolved = resolve_in_directories(&dirs, &generation, local_id).unwrap();
         assert_eq!(resolved, file);
-        assert_eq!(fs::read_to_string(&resolved).unwrap(), "# homework\nexisting download");
+        assert_eq!(
+            fs::read_to_string(&resolved).unwrap(),
+            "# homework\nexisting download"
+        );
         assert!(resolve_in_directories(&dirs, "different-account", local_id).is_err());
         let foreign = json!({"id":"_2_1","name":"测试课 (A)","semester":"26-27学年第1学期"});
         let other_dirs = course_directories(&root, &foreign).unwrap();
@@ -560,12 +625,12 @@ mod tests {
         assert!(resolve(&a, "account", &id).is_err());
         #[cfg(unix)]
         {
-        std::os::unix::fs::symlink(&file, b.join("link.txt")).unwrap();
-        assert!(scan(&b, "account", None).unwrap().is_empty());
-        assert!(import_file(&b, &b.join("link.txt"), &json!({})).is_err());
-        let linked = root.join("linked");
-        std::os::unix::fs::symlink(&a, &linked).unwrap();
-        assert!(scan(&linked, "account", None).is_err());
+            std::os::unix::fs::symlink(&file, b.join("link.txt")).unwrap();
+            assert!(scan(&b, "account", None).unwrap().is_empty());
+            assert!(import_file(&b, &b.join("link.txt"), &json!({})).is_err());
+            let linked = root.join("linked");
+            std::os::unix::fs::symlink(&a, &linked).unwrap();
+            assert!(scan(&linked, "account", None).is_err());
         }
     }
 }

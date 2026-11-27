@@ -25,8 +25,9 @@ impl Core {
     /// 密码只在这一次调用里用到，不进缓存键，也不写进本机快照。
     /// 本机钥匙串里的统一认证账号；只报账号，绝不返回密码或令牌密钥。
     pub(crate) fn credentials_status() -> Value {
-        let stored = pkuinfo_common::credential::keyring_username()
-            .or_else(|| pkuinfo_common::credential::onepku_legacy_credential().map(|(c, _)| c.username));
+        let stored = pkuinfo_common::credential::keyring_username().or_else(|| {
+            pkuinfo_common::credential::onepku_legacy_credential().map(|(c, _)| c.username)
+        });
         json!({
             "stored": stored.is_some(),
             "username": stored.unwrap_or_default(),
@@ -35,11 +36,7 @@ impl Core {
         })
     }
     /// 记住就写进系统加密存储（macOS 钥匙串 / Windows 凭据管理器），不记就清掉。
-    pub(crate) fn set_credentials(
-        username: &str,
-        password: &str,
-        remember: bool,
-    ) -> Result<Value> {
+    pub(crate) fn set_credentials(username: &str, password: &str, remember: bool) -> Result<Value> {
         if !remember {
             pkuinfo_common::credential::keyring_clear()?;
             pkuinfo_common::credential::clear_onepku_legacy_credentials()?;
@@ -107,8 +104,11 @@ impl Core {
         // 记住失败不影响这次登录，只如实说明。密钥也只在登录成功后才替换。
         let remembered = match Self::set_credentials(&username, &password, remember) {
             Ok(_) => {
-                if remember { commit_otp_secret(otp_secret).is_ok() }
-                else { pkuinfo_common::credential::keyring_clear_otp().is_ok() }
+                if remember {
+                    commit_otp_secret(otp_secret).is_ok()
+                } else {
+                    pkuinfo_common::credential::keyring_clear_otp().is_ok()
+                }
             }
             Err(_) => false,
         };
@@ -123,9 +123,12 @@ impl Core {
     /// 这条路径绝不写也绝不删钥匙串：自动续期要是顺手清了凭据，下次过期就只剩人工登录。
     /// 钥匙串里有手机令牌密钥时，这里会生成当前口令。
     pub(crate) async fn relogin(&self, service: &str) -> Result<()> {
-        let credential = if let Some(credential) = pkuinfo_common::credential::keyring_credential() {
+        let credential = if let Some(credential) = pkuinfo_common::credential::keyring_credential()
+        {
             credential
-        } else if let Some((credential, generation)) = pkuinfo_common::credential::onepku_legacy_credential() {
+        } else if let Some((credential, generation)) =
+            pkuinfo_common::credential::onepku_legacy_credential()
+        {
             if generation != fingerprint("course") {
                 let identity = self.course_api()?.account_identity().await?;
                 if identity.user_name != credential.username {
@@ -178,7 +181,11 @@ impl Core {
                 true
             }
             _ => {
-                self.relogin.lock().unwrap().stopped.insert(service.to_string());
+                self.relogin
+                    .lock()
+                    .unwrap()
+                    .stopped
+                    .insert(service.to_string());
                 false
             }
         }
@@ -189,7 +196,11 @@ impl Core {
         *state.epoch.entry(service.to_string()).or_insert(0) += 1;
     }
     pub(crate) fn stop_relogin(&self, service: &str) {
-        self.relogin.lock().unwrap().stopped.insert(service.to_string());
+        self.relogin
+            .lock()
+            .unwrap()
+            .stopped
+            .insert(service.to_string());
     }
     pub(crate) fn import_otp(&self) -> Result<Value> {
         let Some(config) = find_pkucli_otp() else {
@@ -222,11 +233,9 @@ impl Core {
         };
         let config = iaaa_config_for(service, &device);
         let client = pku_course::client::build_simple()?;
-        let token = pkuinfo_common::iaaa::login_password(
-            &client, &config, username, password, otp,
-        )
-        .await?
-        .token;
+        let token = pkuinfo_common::iaaa::login_password(&client, &config, username, password, otp)
+            .await?
+            .token;
         self.complete_service_login(service, &store, &token, &device)
             .await
     }
@@ -474,7 +483,8 @@ fn normalize_secret(secret: &str) -> Result<String> {
     if compact.is_empty() {
         bail!("手机令牌密钥是空的");
     }
-    pkuinfo_common::otp::generate_totp(&compact).context("手机令牌密钥无法使用，请检查是不是 Base32 密钥")?;
+    pkuinfo_common::otp::generate_totp(&compact)
+        .context("手机令牌密钥无法使用，请检查是不是 Base32 密钥")?;
     Ok(compact)
 }
 
@@ -526,7 +536,14 @@ fn otp_import_offered() -> bool {
 
 fn find_pkucli_otp() -> Option<pkuinfo_common::otp::OtpConfig> {
     let dirs = directories::ProjectDirs::from("", "", "info")?;
-    for name in ["course", "treehole", "campuscard", "bdkj", "elective", "cwfw"] {
+    for name in [
+        "course",
+        "treehole",
+        "campuscard",
+        "bdkj",
+        "elective",
+        "cwfw",
+    ] {
         let dir = dirs.config_dir().join(name);
         let Ok(Some(config)) = pkuinfo_common::otp::load_otp_config(&dir) else {
             continue;
@@ -572,11 +589,16 @@ mod tests {
     #[test]
     fn explicit_otp_wins_and_a_new_secret_is_checked_before_use() {
         assert_eq!(
-            otp_for_login(Some("123456"), Some(""), None).unwrap().as_deref(),
+            otp_for_login(Some("123456"), Some(""), None)
+                .unwrap()
+                .as_deref(),
             Some("123456")
         );
         // 空的新密钥表示这次登录不带口令，也不去读已保存的密钥。
-        assert_eq!(otp_for_login(None, Some("  "), Some("GEZDGNBVGY3TQOJQ")).unwrap(), None);
+        assert_eq!(
+            otp_for_login(None, Some("  "), Some("GEZDGNBVGY3TQOJQ")).unwrap(),
+            None
+        );
         assert!(otp_for_login(None, Some("not-a-secret"), None).is_err());
         let code = otp_for_login(None, None, Some("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"))
             .unwrap()

@@ -67,7 +67,14 @@ fn payload(body: &Value) -> Result<Value> {
     }
     if body.get("success").and_then(Value::as_bool) == Some(false) {
         let message = scalar(body, "errMsg");
-        bail!("{}", if message.is_empty() { "好学接口返回失败" } else { &message });
+        bail!(
+            "{}",
+            if message.is_empty() {
+                "好学接口返回失败"
+            } else {
+                &message
+            }
+        );
     }
     Ok(body.get("data").cloned().unwrap_or_else(|| body.clone()))
 }
@@ -337,7 +344,11 @@ fn find_token(value: &Value, depth: u8) -> Option<&Value> {
         return None;
     }
     for key in ["_token", "token"] {
-        if value.get(key).and_then(Value::as_str).is_some_and(|text| !text.is_empty()) {
+        if value
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|text| !text.is_empty())
+        {
             return Some(value);
         }
     }
@@ -509,7 +520,11 @@ pub(crate) async fn relay_login(url: &str, cookies: &[(String, String)]) -> Resu
     }
 }
 /// 使用已记住的统一认证凭据换取课堂实录票据；不要求用户再次输入，也不改写凭据。
-pub(crate) async fn login_password(username: &str, password: &str, otp: Option<&str>) -> Result<()> {
+pub(crate) async fn login_password(
+    username: &str,
+    password: &str,
+    otp: Option<&str>,
+) -> Result<()> {
     let builder = reqwest::Client::builder()
         .cookie_store(true)
         .user_agent(ANDROID_UA)
@@ -517,31 +532,50 @@ pub(crate) async fn login_password(username: &str, password: &str, otp: Option<&
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() < 6
                 && attempt.url().scheme() == "https"
-                && matches!(attempt.url().host_str(), Some("passport.pku.edu.cn" | "iaaa.pku.edu.cn")) {
+                && matches!(
+                    attempt.url().host_str(),
+                    Some("passport.pku.edu.cn" | "iaaa.pku.edu.cn")
+                )
+            {
                 attempt.follow()
-            } else { attempt.stop() }
+            } else {
+                attempt.stop()
+            }
         }));
     let client = pkuinfo_common::tls::apply_extra_roots(builder)?.build()?;
-    client.get("https://passport.pku.edu.cn/auth/login")
+    client
+        .get("https://passport.pku.edu.cn/auth/login")
         .query(&[("redirect", "https://passport.pku.edu.cn/auth/app-login")])
-        .send().await?.error_for_status()?;
+        .send()
+        .await?
+        .error_for_status()?;
     let config = pkuinfo_common::iaaa::IaaaConfig {
         app_id: "resource".into(),
         redirect_url: "https://passport.pku.edu.cn".into(),
     };
-    let token = pkuinfo_common::iaaa::login_password(&client, &config, username, password, otp).await?;
+    let token =
+        pkuinfo_common::iaaa::login_password(&client, &config, username, password, otp).await?;
     // 回调带票据，网络错误必须去掉 URL，避免凭据进入日志或界面。
-    client.get(&config.redirect_url)
+    client
+        .get(&config.redirect_url)
         .query(&[("token", token.token.as_str())])
-        .send().await.map_err(|_| anyhow!("课堂实录换票失败"))?
-        .error_for_status().map_err(|_| anyhow!("课堂实录换票失败"))?;
-    let response = client.get("https://passport.pku.edu.cn/auth/app-login")
-        .send().await?.error_for_status()?;
+        .send()
+        .await
+        .map_err(|_| anyhow!("课堂实录换票失败"))?
+        .error_for_status()
+        .map_err(|_| anyhow!("课堂实录换票失败"))?;
+    let response = client
+        .get("https://passport.pku.edu.cn/auth/app-login")
+        .send()
+        .await?
+        .error_for_status()?;
     let body = response.text().await?;
     let raw = extract_payload(&body).ok_or_else(|| anyhow!("课堂实录未返回登录授权"))?;
     let payload = Value::String(raw);
     let (_, _, _, account) = parse_payload(&payload)?;
-    if account != username.trim() { bail!("课堂实录返回的身份与当前账号不一致"); }
+    if account != username.trim() {
+        bail!("课堂实录返回的身份与当前账号不一致");
+    }
     save_session(&payload)?;
     Ok(())
 }
@@ -562,7 +596,10 @@ pub(crate) fn save_session(payload: &Value) -> Result<Value> {
     Ok(json!({ "connected": true, "name": name, "account": account }))
 }
 pub(crate) fn status() -> Value {
-    match Store::new(SERVICE).ok().and_then(|store| store.load_session().ok().flatten()) {
+    match Store::new(SERVICE)
+        .ok()
+        .and_then(|store| store.load_session().ok().flatten())
+    {
         Some(session) => json!({
             "connected": !session.token.is_empty(),
             "name": session.extra.get("realname").and_then(Value::as_str).unwrap_or_default(),
@@ -668,7 +705,8 @@ pub(crate) async fn replays(name: &str) -> Result<(Vec<Value>, usize)> {
                 if course.is_empty() {
                     bail!("课堂实录未收录这门课，请在原站核对");
                 }
-                let (rows, waiting) = replay_rows(&course, name, &learner.list_episodes(&course).await?);
+                let (rows, waiting) =
+                    replay_rows(&course, name, &learner.list_episodes(&course).await?);
                 return Ok((rows, waiting));
             }
             Err(error) => miss = Some(error),
@@ -711,8 +749,7 @@ struct DatedIndex {
 }
 
 fn dated_index() -> &'static tokio::sync::Mutex<DatedIndex> {
-    static INDEX: std::sync::OnceLock<tokio::sync::Mutex<DatedIndex>> =
-        std::sync::OnceLock::new();
+    static INDEX: std::sync::OnceLock<tokio::sync::Mutex<DatedIndex>> = std::sync::OnceLock::new();
     INDEX.get_or_init(|| tokio::sync::Mutex::new(DatedIndex::default()))
 }
 /// 只认 YYYY-MM-DD，手工改过的索引文件不至于把日期键带偏。
@@ -743,9 +780,7 @@ fn canonical(value: &str) -> String {
 fn dedup_rows(rows: Vec<Value>) -> Vec<Value> {
     let mut seen = std::collections::HashSet::new();
     rows.into_iter()
-        .filter(|row| {
-            seen.insert((scalar(row, "courseId"), scalar(row, "episodeId")))
-        })
+        .filter(|row| seen.insert((scalar(row, "courseId"), scalar(row, "episodeId"))))
         .collect()
 }
 /// 一天的课堂记录；原站每页十行，满十行就再取一页。
@@ -996,7 +1031,10 @@ pub(crate) async fn replay_ref(course: &str, episode: &str) -> Result<ReplayRef>
         course: course.into(),
         episode: episode.into(),
         title: label(&pick(&row, &["sub_title", "sub_name"]), lesson.title),
-        time: label(&beijing(&pick(&row, &["class_begin", "start_at"])), lesson.time),
+        time: label(
+            &beijing(&pick(&row, &["class_begin", "start_at"])),
+            lesson.time,
+        ),
         name: label(&pick(&detail, &["course_name", "title"]), lesson.course),
         semester: label(
             &pick(&detail, &["term_name", "course_term", "term"]),
@@ -1220,11 +1258,7 @@ mod tests {
             2
         );
         assert_eq!(
-            signed(&[])
-                .iter()
-                .find(|(key, _)| key == "sign")
-                .unwrap()
-                .1,
+            signed(&[]).iter().find(|(key, _)| key == "sign").unwrap().1,
             "4561ada4ac7e55fc43b8695d10a54f22"
         );
     }
@@ -1240,10 +1274,7 @@ mod tests {
                 json!({"sub_status": "6", "sub_show": "no"}),
                 "已下架或未开放",
             ),
-            (
-                json!({"sub_status": "6", "publish": "2"}),
-                "已下架或未开放",
-            ),
+            (json!({"sub_status": "6", "publish": "2"}), "已下架或未开放"),
             (
                 json!({"sub_status": "6", "deleted_at": "2026-09-01"}),
                 "已下架或未开放",
@@ -1313,15 +1344,15 @@ mod tests {
         }
         assert!(is_school_media("https://resourcese.pku.edu.cn/v/a.m3u8"));
         // 只看路径末段，带查询串的播放列表仍算分片地址。
-        assert!(is_playlist("https://resourcese.pku.edu.cn/v/a.m3u8?token=abc"));
+        assert!(is_playlist(
+            "https://resourcese.pku.edu.cn/v/a.m3u8?token=abc"
+        ));
         assert!(!is_playlist("https://resourcese.pku.edu.cn/v/a.mp4"));
     }
     #[test]
     fn business_failures_and_expired_tokens_are_explicit() {
         assert_eq!(
-            payload(&json!({"err": 401}))
-                .unwrap_err()
-                .to_string(),
+            payload(&json!({"err": 401})).unwrap_err().to_string(),
             "好学登录已失效，请重新登录"
         );
         assert_eq!(
@@ -1357,9 +1388,7 @@ mod tests {
         ];
         // 空白差异不应当作两门课；这里刻意让两个同名写法都命中，暴露歧义。
         assert_eq!(
-            match_course("高等数学 B", &rows)
-                .unwrap_err()
-                .to_string(),
+            match_course("高等数学 B", &rows).unwrap_err().to_string(),
             "课堂实录有 2 门同名课程，需要人工确认是哪一门"
         );
         assert_eq!(
@@ -1367,9 +1396,7 @@ mod tests {
             "93"
         );
         assert_eq!(
-            match_course("量子力学", &rows)
-                .unwrap_err()
-                .to_string(),
+            match_course("量子力学", &rows).unwrap_err().to_string(),
             "课堂实录未收录这门课，请在原站核对"
         );
     }
@@ -1540,23 +1567,28 @@ mod tests {
         let encoded = json!(percent_encoding::utf8_percent_encode(
             &serde_json::to_string(&direct).unwrap(),
             percent_encoding::NON_ALPHANUMERIC
-        ).to_string());
+        )
+        .to_string());
         let (token, _, name, account) = parse_payload(&encoded).unwrap();
         assert_eq!(
             (token.as_str(), name.as_str(), account.as_str()),
             ("t1", "张三", "2200000000")
         );
         // 没有独立 Cookie 令牌时，媒体请求沿用请求头令牌。
-        let nested = json!({"data": {"user": {"token": "t3", "realname": "李四", "account": "2100000000"}}});
+        let nested =
+            json!({"data": {"user": {"token": "t3", "realname": "李四", "account": "2100000000"}}});
         let (token, cookie, name, account) = parse_payload(&nested).unwrap();
         assert_eq!(
-            (token.as_str(), cookie.as_str(), name.as_str(), account.as_str()),
+            (
+                token.as_str(),
+                cookie.as_str(),
+                name.as_str(),
+                account.as_str()
+            ),
             ("t3", "t3", "李四", "2100000000")
         );
         assert_eq!(
-            parse_payload(&json!({"ok": true}))
-                .unwrap_err()
-                .to_string(),
+            parse_payload(&json!({"ok": true})).unwrap_err().to_string(),
             "登录结果中没有令牌"
         );
     }

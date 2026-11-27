@@ -1,8 +1,8 @@
 //! Durable subtitles, independent of the video cache and replaceable ASR engines.
+use super::*;
 use crate::platform::PrivateOpenOptions;
 #[cfg(all(unix, test))]
 use std::os::unix::fs::PermissionsExt;
-use super::*;
 use std::{
     fs,
     io::Write,
@@ -146,8 +146,7 @@ fn selected_model(p: &Provider, hub: &Path) -> String {
             p.adapter.is_none()
                 && p.engine == spec.engine
                 && (p.model == spec.repo
-                    || cached_model(hub, spec)
-                        .is_some_and(|path| path == Path::new(&p.model)))
+                    || cached_model(hub, spec).is_some_and(|path| path == Path::new(&p.model)))
         })
         .map_or_else(|| "custom".into(), |spec| spec.id.into())
 }
@@ -158,9 +157,10 @@ fn provider_problem(p: &Provider) -> Option<&'static str> {
     if p.adapter.is_none() && !native_install_supported() {
         return Some("此平台暂不提供内置字幕识别模型；仍可导入 SRT / VTT、播放和保存字幕。");
     }
-    if [&p.python, &p.ffmpeg].iter().any(|path| {
-        !platform::executable(path)
-    }) {
+    if [&p.python, &p.ffmpeg]
+        .iter()
+        .any(|path| !platform::executable(path))
+    {
         return Some("本机字幕组件尚未安装，仍可导入 SRT / VTT。可在设置中查看安装步骤。");
     }
     if let Some(adapter) = &p.adapter {
@@ -1069,9 +1069,17 @@ mod tests {
             active: AtomicBool::new(true),
         };
         #[cfg(unix)]
-        let mut command = { let mut command = Command::new("/bin/sleep"); command.arg("30"); command };
+        let mut command = {
+            let mut command = Command::new("/bin/sleep");
+            command.arg("30");
+            command
+        };
         #[cfg(windows)]
-        let mut command = { let mut command = Command::new("ping.exe"); command.args(["-n", "30", "127.0.0.1"]); command };
+        let mut command = {
+            let mut command = Command::new("ping.exe");
+            command.args(["-n", "30", "127.0.0.1"]);
+            command
+        };
         platform::quiet_command(&mut command);
         let start = Instant::now();
         assert!(run_child(

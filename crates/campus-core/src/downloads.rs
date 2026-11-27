@@ -1,5 +1,5 @@
-use crate::platform::PrivateOpenOptions;
 use super::*;
+use crate::platform::PrivateOpenOptions;
 use std::{
     fs::OpenOptions,
     io::Write,
@@ -69,13 +69,23 @@ pub fn safe_filename(s: &str) -> Result<String> {
     Ok(s.into())
 }
 fn windows_reserved(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-        || ["COM", "LPT"].iter().any(|prefix| {
-            stem.strip_prefix(prefix).is_some_and(|suffix| {
-                matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
-            })
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
         })
+    })
 }
 pub(crate) fn allowed_url(s: &str) -> bool {
     url::Url::parse(s).is_ok_and(|u| {
@@ -163,8 +173,12 @@ pub(crate) fn validate_download_root(path: &std::path::Path) -> Result<PathBuf> 
         bail!("请选择普通文件夹，不支持链接或重解析点");
     }
     let probe = path.join(format!(".onepku-write-test-{}", rand::random::<u64>()));
-    let file = std::fs::OpenOptions::new().write(true).create_new(true)
-        .private_mode().open(&probe).map_err(|_| anyhow!("这个文件夹不可写"))?;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .private_mode()
+        .open(&probe)
+        .map_err(|_| anyhow!("这个文件夹不可写"))?;
     drop(file);
     let _ = std::fs::remove_file(&probe);
     // Keep ordinary Windows drive/UNC paths usable by Explorer and the folder picker.
@@ -186,7 +200,8 @@ pub(crate) fn download_root() -> Result<PathBuf> {
 pub(crate) fn download_root_info() -> Value {
     let effective = download_root().ok();
     let normalize = |p: PathBuf| dunce::canonicalize(&p).unwrap_or(p);
-    let is_default = effective.clone().map(normalize) == default_download_root().ok().map(normalize);
+    let is_default =
+        effective.clone().map(normalize) == default_download_root().ok().map(normalize);
     json!({
         "downloadRoot": effective.as_ref().map(|p| p.to_string_lossy().to_string()),
         "downloadRootIsDefault": effective.is_some() && is_default,
@@ -228,8 +243,7 @@ pub(crate) fn cache_root() -> Result<PathBuf> {
 pub(crate) fn cache_root_info() -> Value {
     let effective = cache_root().ok();
     let normalize = |p: PathBuf| dunce::canonicalize(&p).unwrap_or(p);
-    let is_default = effective.clone().map(normalize)
-        == default_cache_root().ok().map(normalize);
+    let is_default = effective.clone().map(normalize) == default_cache_root().ok().map(normalize);
     json!({
         "cacheRoot": effective.as_ref().map(|p| p.to_string_lossy().to_string()),
         "cacheRootIsDefault": effective.is_some() && is_default,
@@ -260,8 +274,7 @@ pub(crate) fn archive_directory(semester: &str, course: &str) -> Result<PathBuf>
     Ok(archive_directory_at(&download_root()?, semester, course))
 }
 pub(crate) fn archive_directory_at(root: &Path, semester: &str, course: &str) -> PathBuf {
-    root
-        .join(folder_component(semester))
+    root.join(folder_component(semester))
         .join(folder_component(course))
 }
 pub(crate) fn folder_component(s: &str) -> String {
@@ -320,8 +333,9 @@ async fn cancelled(cancel: &AtomicBool) {
 impl Core {
     pub(crate) fn replay_download_active(&self, course: &str, video: &str) -> bool {
         let source = format!("video:{course}:{video}");
-        self.jobs.lock().unwrap().values().any(|j| j.source == source
-            && matches!(j.state["state"].as_str(), Some("queued" | "running")))
+        self.jobs.lock().unwrap().values().any(|j| {
+            j.source == source && matches!(j.state["state"].as_str(), Some("queued" | "running"))
+        })
     }
     pub(crate) fn register_files(&self, rows: &mut Vec<Value>) {
         let generation = fingerprint("course");
@@ -465,7 +479,10 @@ impl Core {
         }
         let id = &task.id;
         let cancel = task.cancel.clone();
-        let seconds = if matches!(&task.source, DownloadSource::Video { .. } | DownloadSource::CourseVideo { .. }) {
+        let seconds = if matches!(
+            &task.source,
+            DownloadSource::Video { .. } | DownloadSource::CourseVideo { .. }
+        ) {
             7200
         } else {
             300
@@ -493,11 +510,17 @@ impl Core {
             }
             Err(e) => {
                 let raw = e.to_string();
-                let message = if raw.contains("会话已过期") || raw.contains("登录已失效") || raw.contains("未登录") {
+                let message = if raw.contains("会话已过期")
+                    || raw.contains("登录已失效")
+                    || raw.contains("未登录")
+                {
                     "登录已失效，请重新登录教学网后重试"
                 } else if raw.starts_with("无法启动 ffmpeg") {
                     "视频转换需要 ffmpeg，请安装后重试"
-                } else if e.downcast_ref::<reqwest::Error>().is_some_and(|e| e.is_timeout()) {
+                } else if e
+                    .downcast_ref::<reqwest::Error>()
+                    .is_some_and(|e| e.is_timeout())
+                {
                     "下载请求超时，请稍后重试"
                 } else if e.downcast_ref::<reqwest::Error>().is_some() {
                     "下载服务连接失败，请检查网络后重试"
@@ -515,7 +538,13 @@ impl Core {
                 } else {
                     "下载未完成，请刷新来源后重试"
                 };
-                let previous = self.jobs.lock().unwrap().get(id).map(|j| j.state.clone()).unwrap_or_default();
+                let previous = self
+                    .jobs
+                    .lock()
+                    .unwrap()
+                    .get(id)
+                    .map(|j| j.state.clone())
+                    .unwrap_or_default();
                 json!({"state":"failed","message":message,"bytes":previous["bytes"],"completed":previous["completed"],"segments":previous["segments"]})
             }
         };
@@ -695,8 +724,11 @@ impl Core {
             .url
             .clone();
         let api = self.course_api()?.with_media_token(&lesson.cookie_token);
-        let dir = archive_directory(&replay.semester, &format!("{} {}", replay.name, replay.course))?
-            .join("课程回放");
+        let dir = archive_directory(
+            &replay.semester,
+            &format!("{} {}", replay.name, replay.course),
+        )?
+        .join("课程回放");
         std::fs::create_dir_all(&dir)?;
         let temp = dir.join(format!(".onepku-{id}.mp4"));
         struct Cleanup(PathBuf);
@@ -706,7 +738,10 @@ impl Core {
             }
         }
         let _cleanup = Cleanup(temp.clone());
-        let account = self.course_account(generation).await.unwrap_or_else(|_| generation.into());
+        let account = self
+            .course_account(generation)
+            .await
+            .unwrap_or_else(|_| generation.into());
         let resume = playback::shared_cache_root(&account, &replay.course, &replay.episode)?;
         let playback_cache = playback::adopt_account_cache(
             &cache_root()?.join("playback-v1"),
@@ -879,15 +914,22 @@ impl Core {
     pub(crate) async fn download_retry(self: &Arc<Self>, id: &str) -> Result<Value> {
         let source = {
             let jobs = self.jobs.lock().unwrap();
-            let job = jobs.get(id).filter(|j| j.generation == fingerprint("course"))
+            let job = jobs
+                .get(id)
+                .filter(|j| j.generation == fingerprint("course"))
                 .ok_or_else(|| anyhow!("下载记录已过期，请从课程重新下载"))?;
             if !matches!(job.state["state"].as_str(), Some("failed" | "cancelled")) {
                 bail!("此下载无需重试");
             }
             job.source.clone()
         };
-        if let Some(id) = source.strip_prefix("file:") { return self.download(id); }
-        if let Some((course, video)) = source.strip_prefix("video:").and_then(|s| s.split_once(':')) {
+        if let Some(id) = source.strip_prefix("file:") {
+            return self.download(id);
+        }
+        if let Some((course, video)) = source
+            .strip_prefix("video:")
+            .and_then(|s| s.split_once(':'))
+        {
             return self.download_video(course, video).await;
         }
         bail!("下载来源已失效，请刷新课程")
@@ -926,17 +968,41 @@ mod tests {
     use super::*;
     #[test]
     fn windows_device_names_are_recognized_without_rejecting_ordinary_names() {
-        for name in ["CON", "con.txt", "NUL.json", "AUX", "COM1", "LPT9.txt", "COM¹.txt", "con .txt"] {
+        for name in [
+            "CON",
+            "con.txt",
+            "NUL.json",
+            "AUX",
+            "COM1",
+            "LPT9.txt",
+            "COM¹.txt",
+            "con .txt",
+        ] {
             assert!(windows_reserved(name), "{name}");
         }
-        for name in ["课程.pdf", "console.txt", "COM10.txt", "LPT0", "auxiliary.md"] {
+        for name in [
+            "课程.pdf",
+            "console.txt",
+            "COM10.txt",
+            "LPT0",
+            "auxiliary.md",
+        ] {
             assert!(!windows_reserved(name), "{name}");
         }
     }
     #[cfg(windows)]
     #[test]
     fn windows_archive_names_cannot_target_devices_or_alternate_streams() {
-        for name in ["CON.txt", "NUL", "name:stream", "a?b.txt", "a*b.txt", "a|b", "a\"b", "trailing."] {
+        for name in [
+            "CON.txt",
+            "NUL",
+            "name:stream",
+            "a?b.txt",
+            "a*b.txt",
+            "a|b",
+            "a\"b",
+            "trailing.",
+        ] {
             assert!(safe_filename(name).is_err(), "{name}");
         }
         assert_eq!(safe_filename("讲义 & 100%.pdf").unwrap(), "讲义 & 100%.pdf");

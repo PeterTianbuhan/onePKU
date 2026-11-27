@@ -49,7 +49,6 @@ fn is_login_window(label: &str) -> bool {
     label.starts_with(LABEL)
 }
 
-
 fn settle(app: &tauri::AppHandle) {
     for (_, window) in app.webview_windows() {
         if is_login_window(window.label()) {
@@ -162,12 +161,10 @@ pub(crate) async fn haoxue_login(
     .await
     .map_err(|_| "服务暂不可用".to_string())?;
     if envelope.error.is_some() {
-        return Err(
-            envelope
-                .error
-                .map(|problem| problem.message)
-                .unwrap_or_else(|| "登录未完成".to_string()),
-        );
+        return Err(envelope
+            .error
+            .map(|problem| problem.message)
+            .unwrap_or_else(|| "登录未完成".to_string()));
     }
     settle(&window.app_handle().clone());
     Ok(())

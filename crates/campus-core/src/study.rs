@@ -27,7 +27,12 @@ fn term_label(inner: &str) -> Option<String> {
                 .map(|found| found[1].to_string())
         });
     Some(match number {
-        Some(number) => format!("{}-{}学年第{}学期", short(&caps[1]), short(&caps[2]), number),
+        Some(number) => format!(
+            "{}-{}学年第{}学期",
+            short(&caps[1]),
+            short(&caps[2]),
+            number
+        ),
         None => format!("{}-{}学年", short(&caps[1]), short(&caps[2])),
     })
 }
@@ -194,7 +199,11 @@ impl Core {
             .cloned()
             .ok_or_else(|| anyhow!("课程不在当前账号列表中"))
     }
-    pub(crate) async fn course_videos(&self, course: &str, warnings: &mut Vec<String>) -> Result<Value> {
+    pub(crate) async fn course_videos(
+        &self,
+        course: &str,
+        warnings: &mut Vec<String>,
+    ) -> Result<Value> {
         let c = self.find_course(course).await?;
         let videos = self
             .course_api()?
@@ -288,9 +297,21 @@ mod tests {
     fn every_term_spelling_leaves_a_bare_course_name() {
         // 学期后缀写法不统一，认不全就会把整串带进培养方案匹配，在修课程少一类。
         for (title, name, semester) in [
-            ("26271-x: 高等数学A (2026-2027 学年第一学期)", "高等数学A", "26-27学年第1学期"),
-            ("26271-x: 大学物理 (26-27-2)", "大学物理", "26-27学年第2学期"),
-            ("26271-x: 综合英语（三）(26-27学年第3学期)", "综合英语（三）", "26-27学年第3学期"),
+            (
+                "26271-x: 高等数学A (2026-2027 学年第一学期)",
+                "高等数学A",
+                "26-27学年第1学期",
+            ),
+            (
+                "26271-x: 大学物理 (26-27-2)",
+                "大学物理",
+                "26-27学年第2学期",
+            ),
+            (
+                "26271-x: 综合英语（三）(26-27学年第3学期)",
+                "综合英语（三）",
+                "26-27学年第3学期",
+            ),
             ("26271-x: 代数与数论 (26-27)", "代数与数论", "26-27学年"),
         ] {
             let value = course_value(&pku_course::api::CourseInfo {
@@ -326,7 +347,9 @@ mod tests {
             "26271-x: 数据结构 (A)",
         ] {
             let value = course_value(&pku_course::api::CourseInfo {
-                id: "_1_1".into(), long_title: title.into(), is_current: true,
+                id: "_1_1".into(),
+                long_title: title.into(),
+                is_current: true,
             });
             assert_eq!(value["name"], "数据结构 (A)");
             assert_eq!(value["semester"], "26-27学年第1学期");
@@ -346,7 +369,9 @@ mod tests {
         for request in [
             Request::Download { id: "file".into() },
             Request::DownloadStatus { id: "job".into() },
-            Request::LocalMaterials { course: "_1_1".into() },
+            Request::LocalMaterials {
+                course: "_1_1".into(),
+            },
         ] {
             assert_eq!(owner(&request), "course");
         }

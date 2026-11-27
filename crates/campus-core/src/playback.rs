@@ -167,9 +167,7 @@ pub(crate) fn adopt_account_cache(
         .into_iter()
         .map(|g| cache.join(g).join(&key))
         .filter(|p| {
-            *p != destination
-                && plain_directory(p)
-                && p.parent().is_some_and(plain_directory)
+            *p != destination && plain_directory(p) && p.parent().is_some_and(plain_directory)
         })
         .filter_map(|p| saved_manifest(&p, course, video).map(|m| (p, m)))
         .collect::<Vec<_>>();
@@ -720,8 +718,11 @@ impl Core {
         let (api, media, title) = if course.starts_with('_') {
             let api = self.course_api()?;
             let c = self.find_course(course).await?;
-            let video = api.list_videos(course, c["name"].as_str().unwrap_or("课程"))
-                .await?.into_iter().find(|v| v.hash_id == video_id)
+            let video = api
+                .list_videos(course, c["name"].as_str().unwrap_or("课程"))
+                .await?
+                .into_iter()
+                .find(|v| v.hash_id == video_id)
                 .ok_or_else(|| anyhow!("回放已变化，请刷新课程列表"))?;
             let media = api.playback_media(&video).await?;
             (api, media, format!("{} · {}", video.title, video.time))

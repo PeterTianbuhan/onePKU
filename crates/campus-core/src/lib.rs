@@ -8,8 +8,8 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-mod auth;
 mod accounts;
+mod auth;
 mod bookings;
 mod curriculum;
 mod downloads;
@@ -17,8 +17,8 @@ mod haoxue;
 mod maintenance;
 mod materials;
 mod news;
-mod playback;
 mod platform;
+mod playback;
 mod progress_sync;
 mod reminders;
 mod storage;
@@ -29,7 +29,11 @@ pub use downloads::safe_filename;
 pub use study::CourseBrowserCookie;
 
 #[derive(Clone, Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Request {
     Reminders,
     SetReminders {
@@ -428,9 +432,10 @@ fn owner(req: &Request) -> &'static str {
 /// 会话过期时允许自动重登再重试的，只有重复一次没有副作用的读取；写操作和负责
 /// 打开窗口的请求一律排除。课程表不落快照，但同样是换不到票就要人工登录的读取。
 fn may_relogin(req: &Request, service: &str) -> bool {
-    matches!(service, "course" | "treehole" | "campuscard" | "bdkj" | "portal" | "haoxue")
-        && (storage::cacheable(req)
-            || matches!(req, Request::Timetable | Request::PortalDetect))
+    matches!(
+        service,
+        "course" | "treehole" | "campuscard" | "bdkj" | "portal" | "haoxue"
+    ) && (storage::cacheable(req) || matches!(req, Request::Timetable | Request::PortalDetect))
 }
 /// 单用户快照不按账号分桶。退出或会话过期之后，同一个键仍能读到上次的数据。
 /// 密码登录的键里不能带密码或令牌密钥。
@@ -501,22 +506,13 @@ fn problem(e: anyhow::Error) -> Problem {
     } else if s.contains("TIMETABLE_SOURCE_UNAVAILABLE") {
         ("noTimetable", "学校课表服务未返回课程数据，可稍后刷新")
     } else if (s.starts_with("好学") || s.contains("课堂实录"))
-        && [
-            "未登录",
-            "登录已失效",
-            "登录失效",
-            "令牌",
-            "401",
-        ]
-        .iter()
-        .any(|needle| s.contains(needle))
+        && ["未登录", "登录已失效", "登录失效", "令牌", "401"]
+            .iter()
+            .any(|needle| s.contains(needle))
     {
         // 课堂实录的登录失效不能报成通用「auth」：那会把用户引去重新登录教学网，
         // 播放器里的「重试」也只是再撞一次 401。
-        (
-            "haoxueAuth",
-            "课堂实录需要补充授权；已有教学网连接仍然可用",
-        )
+        ("haoxueAuth", "课堂实录需要补充授权；已有教学网连接仍然可用")
     } else if s.contains("未登录")
         || s.contains("过期")
         || s.contains("401")
@@ -603,7 +599,10 @@ impl Core {
                     .map_err(|_| anyhow!("超时"))
                     .and_then(|v| v);
                 let still_logged_out = result.as_ref().err().is_some_and(|error| {
-                    matches!(problem(anyhow!("{error}")).code.as_str(), "auth" | "haoxueAuth")
+                    matches!(
+                        problem(anyhow!("{error}")).code.as_str(),
+                        "auth" | "haoxueAuth"
+                    )
                 });
                 if still_logged_out {
                     self.stop_relogin(service);
@@ -746,7 +745,7 @@ impl Core {
                 let result = haoxue::relay_login(url, cookies).await?;
                 self.note_manual_login("haoxue");
                 result
-            },
+            }
             Request::HaoxueCandidates { name } => haoxue::candidates(name).await?,
             Request::SetHaoxueCourse { name, id } => haoxue::set_course(name, id)?,
             Request::SetDepartment { value } => news::set_department(value)?,
@@ -777,7 +776,7 @@ impl Core {
                 let result = haoxue::save_session(payload)?;
                 self.note_manual_login("haoxue");
                 result
-            },
+            }
             Request::HaoxueStatus => haoxue::status(),
             Request::HaoxueLogout => {
                 haoxue::clear_session()?;
@@ -836,7 +835,9 @@ impl Core {
                 json!({"opened":true})
             }
             Request::LocalMaterials { course } => self.local_materials(course).await?,
-            Request::ReadLocalMaterial { course, id } => self.read_local_material(course, id).await?,
+            Request::ReadLocalMaterial { course, id } => {
+                self.read_local_material(course, id).await?
+            }
             Request::OpenLocalMaterial { course, id } => {
                 self.open_local_material(course, id).await?
             }
@@ -851,7 +852,10 @@ impl Core {
                 video,
                 refresh,
                 position,
-            } => self.playback_prepare(course, video, *refresh, *position).await?,
+            } => {
+                self.playback_prepare(course, video, *refresh, *position)
+                    .await?
+            }
             Request::SubtitleStatus { id } => self.subtitle_status(id)?,
             Request::SubtitleStart { id } => self.subtitle_start(id)?,
             Request::SubtitleCancel { id } => self.subtitle_cancel(id)?,
@@ -937,9 +941,10 @@ impl Core {
                         Ok(Ok(Value::Array(mut items))) => {
                             succeeded += 1;
                             for row in &mut items {
-                                if let Some(c) = courses.iter().find(|c| {
-                                    row["course_id"].as_str() == Some(c.id.as_str())
-                                }) {
+                                if let Some(c) = courses
+                                    .iter()
+                                    .find(|c| row["course_id"].as_str() == Some(c.id.as_str()))
+                                {
                                     study::apply_course_metadata(row, &study::course_value(c));
                                 }
                             }
@@ -1159,7 +1164,8 @@ mod tests {
         // 额外目录使用课堂实录授权；教学网回放沿用已有教学网会话。
         assert_eq!(owner(&list), "haoxue");
         assert!(may_relogin(&list, "haoxue"));
-        let teaching: Request = serde_json::from_value(json!({"kind":"courseVideos","course":"_103991_1"})).unwrap();
+        let teaching: Request =
+            serde_json::from_value(json!({"kind":"courseVideos","course":"_103991_1"})).unwrap();
         assert_eq!(owner(&teaching), "course");
         assert!(storage::cacheable(&teaching));
         assert!(may_relogin(&teaching, "course"));
@@ -1178,8 +1184,10 @@ mod tests {
         }))
         .unwrap();
         assert!(!storage::cacheable(&write));
-        assert!(serde_json::from_value::<Request>(json!({"kind": "haoxueRecord", "course": "1"}))
-            .is_err());
+        assert!(
+            serde_json::from_value::<Request>(json!({"kind": "haoxueRecord", "course": "1"}))
+                .is_err()
+        );
         // 边车同步不是学校请求：不进缓存，失败也不走自动重登。
         let pull = serde_json::from_value::<Request>(json!({"kind": "progressPull"})).unwrap();
         assert!(matches!(pull, Request::ProgressPull));
@@ -1292,7 +1300,10 @@ mod tests {
                 json!({ "kind": "openAssignment", "course": "c", "content": "x" }),
                 "course",
             ),
-            (json!({ "kind": "news", "source": "s", "page": 1 }), "public"),
+            (
+                json!({ "kind": "news", "source": "s", "page": 1 }),
+                "public",
+            ),
         ] {
             let request = serde_json::from_value::<Request>(kind.clone()).unwrap();
             assert!(!may_relogin(&request, service), "不能自动重放：{kind}");

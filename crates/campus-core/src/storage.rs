@@ -1,9 +1,9 @@
 //! Local resource snapshots. Cache-first/TTL/stale conventions follow PkuClaw's
 //! pku3b cache contract; credentials remain in PKU CLI, never in this snapshot.
+use super::*;
 use crate::platform::PrivateOpenOptions;
 #[cfg(all(unix, test))]
 use std::os::unix::fs::PermissionsExt;
-use super::*;
 use std::{
     fs,
     io::Write,
@@ -74,13 +74,21 @@ fn current(key: &str, env: &Envelope) -> bool {
 fn restore_entries(entries: HashMap<String, Envelope>, now: i64) -> HashMap<String, Envelope> {
     // Several old session buckets may map to the same single-user key. Keep
     // the newest snapshot, never whichever HashMap entry happens to come last.
-    let mut entries: Vec<_> = entries.into_iter()
-        .filter(|(k, v)| current(k, v) && recent(v, now)).collect();
-    entries.sort_by_key(|(_, v)| v.updated_at.as_deref()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp()));
+    let mut entries: Vec<_> = entries
+        .into_iter()
+        .filter(|(k, v)| current(k, v) && recent(v, now))
+        .collect();
+    entries.sort_by_key(|(_, v)| {
+        v.updated_at
+            .as_deref()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.timestamp())
+    });
     let mut restored = HashMap::new();
     for (key, value) in entries {
-        if let Some(req) = request_from_key(&key) { restored.insert(request_key(&req), value); }
+        if let Some(req) = request_from_key(&key) {
+            restored.insert(request_key(&req), value);
+        }
     }
     restored
 }
@@ -191,8 +199,16 @@ mod tests {
     fn session_bucket_migration_keeps_the_newest_successful_snapshot() {
         let now = chrono::Utc::now().timestamp();
         let envelope = |age, text| Envelope {
-            data: Some(json!(text)), updated_at: Some(chrono::DateTime::from_timestamp(now - age, 0).unwrap().to_rfc3339()),
-            stale: false, error: None, warnings: vec![], generation: "old-session".into(),
+            data: Some(json!(text)),
+            updated_at: Some(
+                chrono::DateTime::from_timestamp(now - age, 0)
+                    .unwrap()
+                    .to_rfc3339(),
+            ),
+            stale: false,
+            error: None,
+            warnings: vec![],
+            generation: "old-session".into(),
         };
         let entries = HashMap::from([
             ("older:{\"kind\":\"courses\"}".into(), envelope(20, "old")),
@@ -200,7 +216,10 @@ mod tests {
         ]);
         let restored = restore_entries(entries, now);
         assert_eq!(restored.len(), 1);
-        assert_eq!(restored["single:{\"kind\":\"courses\"}"].data, Some(json!("new")));
+        assert_eq!(
+            restored["single:{\"kind\":\"courses\"}"].data,
+            Some(json!("new"))
+        );
     }
     #[test]
     fn snapshots_are_private_and_replace_atomically() {

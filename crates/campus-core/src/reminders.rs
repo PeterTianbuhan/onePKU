@@ -1,6 +1,6 @@
-use crate::platform::PrivateOpenOptions;
 use super::*;
-use std::{collections::HashSet, fs, io::Write,  path::PathBuf};
+use crate::platform::PrivateOpenOptions;
+use std::{collections::HashSet, fs, io::Write, path::PathBuf};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]

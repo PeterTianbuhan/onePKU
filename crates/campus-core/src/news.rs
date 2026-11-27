@@ -74,7 +74,8 @@ fn item_id(source: &str, url: &str) -> String {
 /// 学院官网目录，与安卓端 `assets/schools.json` 同一份数据。
 const DEPARTMENTS: &str = include_str!("../../../data/departments.json");
 /// 各校 CMS 模板不一，按「详情链接 + 附近日期」通用提取，规则与安卓端一致。
-const DETAIL_PATH: &str = r"/(info|content|notice|news|tzgg|xwgg|art)/|/\d{5,}\.s?html?$|\d{3,}\.s?html?$";
+const DETAIL_PATH: &str =
+    r"/(info|content|notice|news|tzgg|xwgg|art)/|/\d{5,}\.s?html?$|\d{3,}\.s?html?$";
 const DATE_NEAR: &str = r"(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})";
 const LEADING_DATE: &str = r"^(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\s*[:：]?\s*)+";
 const PKU_HOST: &str = r"(pku|bjmu|pkusz)\.edu\.cn$";
@@ -131,8 +132,7 @@ fn resolve_department(department: &str) -> Option<(String, Option<String>)> {
     }
     table.keys().find_map(|name| {
         let have = core_of(name);
-        (have.chars().count() >= 2
-            && (have.starts_with(&want) || want.starts_with(&have)))
+        (have.chars().count() >= 2 && (have.starts_with(&want) || want.starts_with(&have)))
             .then(|| site(name))?
     })
 }
@@ -141,7 +141,13 @@ fn upgrade_http(url: &str) -> String {
     let Some(rest) = url.strip_prefix("http://") else {
         return url.to_string();
     };
-    let host = rest.split(['/']).next().unwrap_or_default().split(':').next().unwrap_or_default();
+    let host = rest
+        .split(['/'])
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default();
     regex::Regex::new(PKU_HOST)
         .ok()
         .is_some_and(|pattern| pattern.is_match(host))
@@ -196,7 +202,9 @@ fn parse_site(html: &str, list_url: &str) -> Vec<Value> {
         let Some(href) = anchor.value().attr("href") else {
             continue;
         };
-        let Ok(joined) = base.join(href) else { continue };
+        let Ok(joined) = base.join(href) else {
+            continue;
+        };
         let host = joined.host_str().unwrap_or_default();
         if host != base.host_str().unwrap_or_default() {
             continue;
@@ -238,7 +246,12 @@ fn parse_site(html: &str, list_url: &str) -> Vec<Value> {
             "url": joined.as_str(),
         }));
     }
-    items.sort_by(|a, b| b["date"].as_str().unwrap_or("").cmp(a["date"].as_str().unwrap_or("")));
+    items.sort_by(|a, b| {
+        b["date"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(a["date"].as_str().unwrap_or(""))
+    });
     items.truncate(25);
     items
 }
@@ -275,7 +288,12 @@ async fn portal_for_department(core: &str) -> Result<Vec<Value>> {
             break;
         }
     }
-    collected.sort_by(|a, b| b["date"].as_str().unwrap_or("").cmp(a["date"].as_str().unwrap_or("")));
+    collected.sort_by(|a, b| {
+        b["date"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(a["date"].as_str().unwrap_or(""))
+    });
     collected.truncate(25);
     Ok(collected)
 }
@@ -372,10 +390,7 @@ pub(crate) async fn portal_detect() -> Result<Value> {
         });
         store.save_session(&session)?;
     }
-    super::maintenance::write_preference(
-        "departmentDetected",
-        Value::String(department.clone()),
-    )?;
+    super::maintenance::write_preference("departmentDetected", Value::String(department.clone()))?;
     Ok(json!({
         "connected": true,
         "name": pku_portal::login::name_of(&info),
@@ -417,15 +432,11 @@ pub(crate) fn set_department(value: &str) -> Result<Value> {
 }
 /// 本院通知：已适配的学院直接抓官网通知页，其余回退到门户部门通知按院系过滤。
 async fn college_list(department: &str) -> Result<Value> {
-    let (name, notice) =
-        resolve_department(department).ok_or_else(|| anyhow!("未能识别院系列表，请在设置中手动选择"))?;
+    let (name, notice) = resolve_department(department)
+        .ok_or_else(|| anyhow!("未能识别院系列表，请在设置中手动选择"))?;
     if name == "信息科学技术学院" {
         // EECS 已有专用选择器，直接复用；行内标识改回本院，详情与打开才找得到。
-        let bytes = body(
-            client()?.get(home("eecs")?).send().await?,
-            2 * 1024 * 1024,
-        )
-        .await?;
+        let bytes = body(client()?.get(home("eecs")?).send().await?, 2 * 1024 * 1024).await?;
         let mut value = parse_listing("eecs", &String::from_utf8_lossy(&bytes))?;
         if let Some(rows) = value["items"].as_array_mut() {
             for row in rows.iter_mut() {
@@ -623,8 +634,7 @@ pub async fn detail(source: &str, item: &Value) -> Result<Value> {
     let c = client()?;
     // 本院列表里门户转发的行只能走门户接口，官网抓到的行按原链接取正文。
     let from_portal = item["detail"] == "portal";
-    let html = if matches!(source, "school" | "department")
-        || (source == "college" && from_portal)
+    let html = if matches!(source, "school" | "department") || (source == "college" && from_portal)
     {
         let bytes = body(
             c.post("https://portal.pku.edu.cn/portal2017/notice/getSchoolNoticeDetailById.do")
@@ -823,8 +833,14 @@ mod tests {
             upgrade_http("http://www.bjmu.edu.cn/x.htm"),
             "https://www.bjmu.edu.cn/x.htm"
         );
-        assert_eq!(upgrade_http("http://example.com/x.htm"), "http://example.com/x.htm");
-        assert_eq!(upgrade_http("https://fs.pku.edu.cn/"), "https://fs.pku.edu.cn/");
+        assert_eq!(
+            upgrade_http("http://example.com/x.htm"),
+            "http://example.com/x.htm"
+        );
+        assert_eq!(
+            upgrade_http("https://fs.pku.edu.cn/"),
+            "https://fs.pku.edu.cn/"
+        );
     }
     #[test]
     fn site_listing_requires_detail_link_title_and_nearby_date() {
