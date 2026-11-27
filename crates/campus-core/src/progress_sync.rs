@@ -101,11 +101,14 @@ fn endpoint(base: &str, path: &str) -> Result<reqwest::Url> {
 }
 
 fn client() -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
         .connect_timeout(Duration::from_secs(4))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?)
+        .redirect(reqwest::redirect::Policy::none());
+    // 测试连的是本机假服务器，不能被系统代理截走。
+    #[cfg(test)]
+    let builder = builder.no_proxy();
+    Ok(builder.build()?)
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
