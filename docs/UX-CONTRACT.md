@@ -16,23 +16,22 @@
 
 ## Canonical UI Map
 
-| Capability     | Canonical owner                 | Source of truth                  | Allowed variants                                                  | Verification                              |
-| -------------- | ------------------------------- | -------------------------------- | ----------------------------------------------------------------- | ----------------------------------------- |
-| Select/Listbox | Native select, styled centrally | src/styles/app.css               | Building, day, period, semester                                   | Keyboard and selected-value browser check |
-| Date           | Native month input              | src/components/CardStats.tsx     | Month selection for statistics; official PDF is a document viewer | Month switch and independent query tests  |
-| Form           | Auth component                  | src/components/Auth.tsx          | QR and SMS, noValidate and inline errors                          | Escape, field validation, focus recovery  |
-| Scrollbar      | Global CSS                      | DESIGN.md and src/styles/app.css | Main, modal and table overflow                                    | Desktop and narrow viewport inspection    |
+| Capability     | Canonical owner                 | Source of truth                  | Allowed variants                         | Verification                              |
+| -------------- | ------------------------------- | -------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| Select/Listbox | Native select, styled centrally | src/styles/app.css               | Building, day, semester, notice source   | Keyboard and selected-value browser check |
+| Form           | Auth component                  | src/components/Auth.tsx          | QR and SMS, noValidate and inline errors | Escape, field validation, focus recovery  |
+| Scrollbar      | Global CSS                      | DESIGN.md and src/styles/app.css | Main, modal and table overflow           | Desktop and narrow viewport inspection    |
 
-校园卡展示统一由 src/components/CampusCard.tsx 拥有；余额、状态与有效期不写入图片。一般数据更新时间统一进入 Resource 刷新按钮 title；错误与旧数据提醒仍可见。内部阅读行与导航无需外链箭头，使用整行 hover/focus 及明确动词。
+校园卡页只有一个资源区：余额作标题（有效期悬停可看），下面是收支明细，一个刷新键同时刷两者。一般数据更新时间统一进入 Resource 刷新按钮 title；错误与旧数据提醒仍可见。内部阅读行与导航无需外链箭头，使用整行 hover/focus 及明确动词。
 
-课程列表按学期分组，仅最新学期默认展开，未标注学期置后；搜索跨学期并展开命中学期，返回课程列表保留搜索。课程详情按通知、作业、资料、回放、成绩分选项卡，默认落在课程通知；资料归档不更改已下载文件。课程回放只有一组列表：先按课程名在课堂实录认课，认不到就用本机按日期索引（整份课堂记录扫一次存本机）兜底，不再提供第二个"自己挑日期"的列表。成绩页仅聚合树洞接口返回的正式成绩、学分与 GPA，按学期筛选，缺失 GPA 用破折号；教学网过程分数保留在课程详情，尚未发布且没有反馈的空总计合并为简短说明。校园卡默认收支明细，消费统计按需加载每日和分类数据，各资源独立刷新和报错。树洞不在 GUI 导航。
+课程列表按学期分组，仅最新学期默认展开，未标注学期置后；搜索跨学期并展开命中学期，返回课程列表保留搜索。课程详情按通知、作业、资料、回放、成绩分选项卡，默认落在课程通知；资料归档不更改已下载文件。课程回放只有一组列表：先按课程名在课堂实录认课，认不到就用本机按日期索引（整份课堂记录扫一次存本机）兜底，不再提供第二个"自己挑日期"的列表。成绩页仅聚合树洞接口返回的正式成绩、学分与 GPA，按学期筛选，缺失 GPA 用破折号；教学网过程分数保留在课程详情，尚未发布且没有反馈的空总计合并为简短说明。空闲教室一张表，教学楼与日期下拉在表头，空闲节次为实色块，今天的当前节次（按北京时间）加深。树洞不在 GUI 导航。
 
 ## 用户发起的写入
 
 - Submission 是作业上传、预览和状态的唯一组件；使用 rfd 系统选择器，无任意路径入参。预览与选择不上传；最终明确按钮才发出。已有提交记录和教师明确无需交文件时走原站或显示说明。
 - 操作记录由共享核心持久化；设置页 WriteOperations 读取，不自动发送。账号会话变化重建页面上下文并清除操作查询。
 - HTTP 响应不等于提交结果；回执附件内容匹配后才显示已确认。中断后为待核对；用户可读取学校记录或去原站核对，再结束本地记录。
-- 校园卡账户区提供“充值与支付”入口，打开校园卡门户 `https://card.pku.edu.cn/`（`bdcard.pku.edu.cn` 是接口域名，直接打开会被拒）；充值与付款都在学校页面完成，本应用不创建订单、不展示付款码。设置中保留社区/选退课/校内门户原站办理，主导航保持简洁。
+- 校园卡账户区提供“充值与支付”入口，打开校园卡门户 `https://card.pku.edu.cn/`（`bdcard.pku.edu.cn` 是接口域名，直接打开会被拒）；充值与付款都在学校页面完成，本应用不创建订单、不展示付款码。学校原站入口不在设置里另列。
 
 ## v0.5 学习与预约
 
@@ -54,7 +53,7 @@
 
 - 课程资料以教学网附件为主列表，按已校验来源将下载副本合并到原附件，点击已下载文件直接打开；来源不明或手动添加的文件保留在本机补充，不按同名合并。本机添加使用系统多选文件框，复制归档，更多菜单提供行内确认后移到废纸篓；列表不展示文件系统路径。教学网文件仍由原有下载流程拉取。无截止时间在列表和详情均不显示空占位；教师明确无需交文件时在作业标题下说明。不再提供提醒页或后台通知轮询。
 
-- 通知顶部只有一行：来源下拉、全部已读、订阅来源、刷新；未读数只在侧栏徽标出现。保留订阅管理与各来源失败提示。设置按服务连接、登录与凭证、年级与专业、本机数据、关于分组：每个连接是一张卡片（标识、用途、状态、连接/重新登录、断开），「识别学院」放在校内门户自己的卡片上，本院通知跟在后面并写明当前院系与识别来源；北大空间只在场地预约页按需登录，不占卡片。说明与空操作记录默认折叠，有未确认操作时展开。跨主页面导航回到顶部并聚焦主内容，字幕设置直达仍定位到字幕区域。
+- 通知顶部只有一行：来源下拉、全部已读、订阅来源、刷新；未读数只在侧栏徽标出现。保留订阅管理与各来源失败提示。设置按服务连接、登录与凭证、本机数据、应用分组：每个连接一行（名字悬停看用途、状态、连接/重新登录、断开），已连上时操作在悬停或聚焦时才出现；「识别学院」在校内门户那一行，本院通知是一个选了就存的下拉；年级与专业只在培养方案页改；各行说明进标签的悬停提示；北大空间只在场地预约页按需登录，不占卡片。说明与空操作记录默认折叠，有未确认操作时展开。跨主页面导航回到顶部并聚焦主内容，字幕设置直达仍定位到字幕区域。
 - 校内门户的连接状态与安卓端同一口径：看本机存的会话，不联网探测（探测会把 cookie 过期显示成"没连接"）；「识别学院」成功时把会话补存上，识别一次即转为已连接。校内门户参加一键密码登录和会话过期后的自动换票。
 - 外观：「跟随系统 / 浅色 / 深色」三种模式，默认跟随系统，选择记在本机；深色沿用同一批语义色令牌（`html[data-theme="dark"]` 换值），并同步原生窗口主题，页面与标题栏不会一个深一个浅。视频播放器本来就是深色底，不随主题变化。
 

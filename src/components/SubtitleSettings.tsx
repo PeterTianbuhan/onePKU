@@ -113,7 +113,7 @@ export default function SubtitleSettings() {
       ) : (
         <SettingRow
           label="本机字幕"
-          description="Windows 可在播放器导入 SRT / VTT 字幕，或配置自定义本地识别适配器；已有字幕继续保留。内置 MLX 安装仅支持 Apple Silicon Mac。"
+          hint="Windows 可在播放器导入 SRT / VTT 字幕，或配置自定义本地识别适配器；已有字幕继续保留。内置 MLX 安装仅支持 Apple Silicon Mac。"
         />
       )}
     </div>

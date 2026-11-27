@@ -130,7 +130,7 @@ export default function UpdateSettings() {
   return (
     <SettingRow
       label={`OnePKU v${APP_VERSION}`}
-      description={
+      hint={
         isMacOS()
           ? "更新包来自 GitHub Releases，安装前校验签名。"
           : "更新包来自 GitHub Releases，安装前校验签名。Windows 安装更新时会退出应用并启动安装器，请先完成当前操作。"

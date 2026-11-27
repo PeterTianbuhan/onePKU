@@ -172,8 +172,7 @@ export function serviceFor(request: Request): Service | undefined {
     return "course";
   if (["timetable", "holes", "hole", "scores", "exams"].includes(request.kind))
     return "treehole";
-  if (["card", "transactions", "cardStats"].includes(request.kind))
-    return "campuscard";
+  if (["card", "transactions"].includes(request.kind)) return "campuscard";
 }
 export function resetService(client: QueryClient, service: Service) {
   void client.resetQueries({

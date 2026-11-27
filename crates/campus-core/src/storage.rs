@@ -34,7 +34,6 @@ pub(crate) fn cacheable(req: &Request) -> bool {
             | Request::Videos { .. }
             | Request::Scores
             | Request::Exams
-            | Request::CardStats { .. }
             | Request::Recordings { .. }
             | Request::RecordingSessions { .. }
             | Request::LearningGrades { .. }

@@ -387,70 +387,6 @@ main {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-.balance-card {
-  background: var(--background);
-  padding: 0;
-  overflow: hidden;
-}
-.balance-card > .resource-head {
-  padding: 17px 20px;
-  margin: 0;
-}
-.balance-card > .resource-error,
-.balance-card > .error-actions,
-.balance-card > .skeleton {
-  margin: 16px 20px;
-}
-.campus-card-face {
-  position: relative;
-  isolation: isolate;
-  aspect-ratio: 1.65;
-  min-height: 195px;
-  overflow: hidden;
-}
-.campus-card-art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-  z-index: -1;
-}
-.campus-card-content {
-  height: 100%;
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.campus-card-bottom {
-  margin-top: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-.card-validity {
-  font-size: 10px;
-  color: var(--muted);
-}
-.card-status {
-  color: var(--success);
-  font-size: 10px;
-}
-.card-status.restricted {
-  color: var(--danger);
-}
-.card-topline {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.balance-label {
-  font-size: 12px;
-  color: var(--muted);
-}
 .balance {
   color: var(--primary);
   font-size: 38px;
@@ -475,10 +411,6 @@ main {
 }
 .balance-foot > span {
   max-width: 50%;
-}
-.balance-card .updated {
-  padding: 11px 20px;
-  margin: 0;
 }
 .assignment-row {
   display: flex;
@@ -955,10 +887,6 @@ select {
   border-color: var(--primary);
   font-weight: 600;
 }
-.life-balance {
-  margin-bottom: 24px;
-  max-width: 480px;
-}
 .balance-inline {
   display: flex;
   align-items: center;
@@ -1005,57 +933,58 @@ tbody tr:last-child td {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.room-toolbar label {
+/* 空闲教室：一行一间，空着的节次是一段实色；当前节次那一列加深。 */
+.room-pickers {
   display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 12px;
-  color: var(--muted);
+  gap: 8px;
+}
+.room-pickers select {
+  width: auto;
 }
 .room-table {
-  min-width: 680px;
+  width: 100%;
+  min-width: 560px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px 0;
 }
 .room-table th,
 .room-table td {
-  padding: 9px 7px;
+  padding: 0;
+  border: 0;
   text-align: center;
 }
-.room-table th:first-child,
-.room-table td:first-child {
+.room-table thead th {
+  padding-bottom: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.room-table thead th.now {
+  color: var(--primary);
+  font-weight: 600;
+}
+.room-table thead th:first-child {
+  width: 56px;
+}
+.room-table tbody th {
+  padding: 0 10px 0 0;
   text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
 }
-.room-slot {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
-  background: var(--success-soft);
-  color: var(--success);
-  font-size: 17px;
+.room-table tbody td {
+  height: 26px;
+  border-bottom: 2px solid var(--background);
 }
-.room-slot.occupied {
+.room-table td.free {
+  background: color-mix(in srgb, var(--success) 28%, transparent);
+}
+.room-table td.free.now {
+  background: color-mix(in srgb, var(--success) 55%, transparent);
+}
+.room-table td.now:not(.free) {
   background: var(--hover);
-  color: var(--muted);
-}
-.room-legend {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  font-size: 10px;
-  color: var(--muted);
-}
-.room-legend i {
-  width: 9px;
-  height: 9px;
-  background: var(--success-soft);
-  border: 1px solid var(--success);
-  border-radius: 2px;
-  margin-left: 8px;
-}
-.room-legend i.occupied {
-  background: var(--hover);
-  border-color: var(--scrollbar);
 }
 .section-description {
   font-size: 12px;
@@ -1078,77 +1007,33 @@ tbody tr:last-child td {
   color: var(--muted);
   margin-top: 3px;
 }
-.service-symbol {
-  width: 41px;
-  height: 41px;
-  background: var(--primary-soft);
-  border-radius: var(--radius-default);
-  display: grid;
-  place-items: center;
-  color: var(--primary);
-  font-size: 17px;
+/* 连上了的服务只露一个状态字，操作等指过来再出现。 */
+.connection-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  order: 1;
 }
-.service-symbol.treehole {
-  color: var(--success);
-  background: var(--success-soft);
+
+.connection.connected .connection-actions {
+  opacity: 0;
+  transition: opacity 120ms;
 }
-.service-symbol.campuscard {
-  color: var(--warning);
-  background: var(--warning-soft);
+.connection.connected:hover .connection-actions,
+.connection.connected:focus-within .connection-actions {
+  opacity: 1;
 }
+/* 状态字固定在最右，操作出现时从它左边冒出来。 */
 .connection-state {
+  order: 2;
   font-size: 11px;
   color: var(--muted);
-  margin-right: 4px;
 }
 .connection-state.saved {
   color: var(--success);
 }
 .settings-section {
   margin-top: 24px;
-}
-.settings-facts {
-  margin-top: 15px;
-}
-.settings-facts > div {
-  display: flex;
-  justify-content: space-between;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 12px;
-  gap: 20px;
-}
-.settings-facts > div:last-child {
-  border-bottom: 0;
-}
-.settings-facts span {
-  color: var(--muted);
-}
-.settings-facts strong {
-  font-weight: 400;
-  text-align: right;
-}
-.about {
-  padding: 26px 2px;
-  color: var(--muted);
-  font-size: 11px;
-}
-.about strong {
-  color: var(--text);
-  font-size: 14px;
-}
-.about p {
-  margin: 6px 0;
-}
-.version {
-  font-size: 11px;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 2px 8px;
-}
-.ml {
-  margin-left: 10px;
 }
 .overlay {
   position: fixed;
@@ -1374,9 +1259,6 @@ tbody tr:last-child td {
   .hole-list {
     grid-template-columns: 1fr;
   }
-  .room-toolbar {
-    gap: 12px;
-  }
   .connection {
     gap: 10px;
   }
@@ -1444,9 +1326,6 @@ tbody tr:last-child td {
   }
   .page-heading {
     gap: 10px;
-  }
-  .room-legend {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2035,113 +1914,9 @@ input[type="checkbox"] {
   margin: 12px 0;
   font-size: 12px;
 }
-.statistics-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(230px, 1fr);
-  gap: 20px;
-}
-.card-statistics {
-  margin-bottom: 24px;
-}
-.card-statistics .toolbar {
-  justify-content: space-between;
-}
-.card-statistics input[type="month"] {
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-default);
-  background: var(--background);
-  color: inherit;
-}
-.daily-chart {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 170px;
-  padding-top: 8px;
-  overflow-x: auto;
-}
-.day-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1;
-  min-width: 10px;
-  height: 100%;
-}
-.bar-track {
-  display: flex;
-  align-items: flex-end;
-  height: 140px;
-  width: 100%;
-}
-.bar-track i {
-  width: 100%;
-  min-height: 1px;
-  background: var(--primary);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  opacity: 0.75;
-}
-.day-bar small {
-  font-size: 10px;
-  color: var(--muted);
-  margin-top: 8px;
-}
-.category-list > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
 .exam-item {
   padding: 16px 0;
   border-bottom: 1px solid var(--border);
-}
-@media (max-width: 900px) {
-  .statistics-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.card-overview {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.2fr) minmax(240px, 1fr);
-  gap: 24px;
-  margin-bottom: 24px;
-  align-items: start;
-}
-.card-overview .life-balance {
-  max-width: none;
-  margin-bottom: 0;
-}
-.month-summary {
-  min-width: 0;
-}
-.month-summary .study-metrics {
-  flex-direction: column;
-  gap: 24px;
-}
-.month-summary .toolbar {
-  margin-bottom: 16px;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.daily-detail {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 16px;
-}
-.daily-detail summary {
-  cursor: pointer;
-}
-@media (max-width: 850px) {
-  .card-overview {
-    grid-template-columns: 1fr;
-  }
-  .month-summary .study-metrics {
-    flex-direction: row;
-  }
 }
 
 .submission-panel {
@@ -3064,88 +2839,6 @@ input[type="checkbox"] {
 .news-index {
   border-top: 1px solid var(--border);
 }
-.card-overview {
-  grid-template-columns: minmax(260px, 1.1fr) minmax(240px, 1fr);
-  gap: 24px;
-  margin-bottom: 18px;
-  align-items: stretch;
-}
-.life-balance .campus-card-face {
-  min-height: 145px;
-  height: 145px;
-  aspect-ratio: auto;
-}
-.life-balance .campus-card-art {
-  object-position: center 38%;
-  opacity: 0.5;
-}
-.life-balance .campus-card-content {
-  padding: 12px 20px;
-}
-.life-balance .balance {
-  font-size: 34px;
-}
-.life-balance .card-validity {
-  color: var(--text);
-}
-.month-summary {
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-default);
-}
-.month-summary .toolbar {
-  justify-content: space-between;
-  margin-bottom: 0;
-}
-.month-summary .toolbar h2 {
-  font-size: 14px;
-}
-.month-summary .toolbar input {
-  max-width: 150px;
-}
-.month-summary .resource-head {
-  min-height: 24px;
-  margin: 0;
-}
-.month-summary .head-actions {
-  margin-left: auto;
-}
-.month-summary .study-metrics {
-  flex-direction: row;
-  gap: 32px;
-  padding: 4px 0 0;
-  flex-wrap: wrap;
-}
-.month-summary .study-metrics strong {
-  font-size: 27px;
-}
-.card-statistics > .tabs {
-  margin-bottom: 16px;
-}
-.transaction-list h2 {
-  font-size: 14px;
-}
-.transaction-list h2 .subtle {
-  font-size: 12px;
-  font-weight: 400;
-}
-.account-settings .connection {
-  padding: 12px 0;
-}
-.account-settings .connection:last-child {
-  padding-bottom: 12px;
-}
-.account-settings .service-symbol {
-  width: 32px;
-  height: 32px;
-  font-size: 15px;
-}
-.account-settings .connection p {
-  font-size: 12px;
-}
-.account-settings .connection-state {
-  font-size: 12px;
-}
 .keepalive-row {
   display: flex;
   align-items: center;
@@ -3309,15 +3002,6 @@ input[type="checkbox"] {
 @media (prefers-reduced-motion: reduce) {
   .replay-frame:is(:fullscreen, .replay-native-fullscreen) .replay-chrome {
     transition: none;
-  }
-}
-@media (max-width: 900px) {
-  .card-overview {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .month-summary .study-metrics {
-    flex-direction: row;
   }
 }
 @media (max-width: 600px) {
@@ -3707,11 +3391,6 @@ input[type="checkbox"] {
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
   background: white;
 }
-
-/* 版本与更新 */
-.update-settings .settings-facts {
-  margin-bottom: 12px;
-}
 .update-settings p {
   margin: 10px 0 0;
   font-size: 13px;
@@ -3759,6 +3438,10 @@ input[type="checkbox"] {
 .setting-row-label {
   font-size: 14px;
   font-weight: 550;
+}
+/* 说明收在悬停提示里，标签上只留一点暗示。 */
+.setting-row-label.has-hint {
+  cursor: help;
 }
 .setting-row-description {
   font-size: 12px;
@@ -4063,4 +3746,25 @@ input[type="checkbox"] {
 }
 .news-row {
   padding: 12px 4px;
+}
+
+/* 校园卡：一个余额，一张流水。 */
+.card-balance {
+  display: flex;
+  gap: 24px;
+}
+.card-balance > span {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.card-balance strong {
+  font-size: 34px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.transaction-list td {
+  padding: 11px 12px;
+  font-size: 13px;
 }

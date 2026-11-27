@@ -206,10 +206,6 @@ pub enum Request {
     },
     Scores,
     Exams,
-    CardStats {
-        month: String,
-        part: String,
-    },
     Assignments,
     CourseAssignments {
         course: String,
@@ -420,7 +416,7 @@ fn owner(req: &Request) -> &'static str {
         | Request::Timetable
         | Request::Holes { .. }
         | Request::Hole { .. } => "treehole",
-        Request::CardStats { .. } | Request::Card | Request::Transactions { .. } => "campuscard",
+        Request::Card | Request::Transactions { .. } => "campuscard",
         Request::PortalDetect => "portal",
         Request::ProgressStatus | Request::ProgressPull | Request::ProgressPush { .. } => "public",
         _ => "public",
@@ -669,7 +665,6 @@ impl Core {
                     | Request::Videos { .. }
                     | Request::Scores
                     | Request::Exams
-                    | Request::CardStats { .. }
                     | Request::Recordings { .. }
                     | Request::RecordingSessions { .. }
                     | Request::LearningGrades { .. }
@@ -876,7 +871,6 @@ impl Core {
                     .await?,
             )?,
             Request::Exams => self.exams().await?,
-            Request::CardStats { month, part } => self.card_stats(month, part).await?,
             Request::Courses => {
                 let a = self.course_api()?;
                 json!(a

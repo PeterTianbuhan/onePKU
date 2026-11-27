@@ -1,5 +1,4 @@
 use super::*;
-use chrono::{Datelike, NaiveDate};
 /// 结尾括号里的学期写法统一成「26-27学年第1学期」。教学网的学期后缀不止一种写法
 /// （「26-27学年第1学期」「26-27-1」「2026-2027 学年第一学期」），只认一种就会把
 /// 整串带进培养方案的课程名匹配，在修课程因此认不出来；不像学期的括号原样保留。
@@ -63,30 +62,6 @@ pub(crate) fn course_value(c: &pku_course::api::CourseInfo) -> Value {
         "semester": semester.unwrap_or_else(|| "未标注学期".into()),
         "current": c.is_current,
     })
-}
-fn month_range(month: &str) -> Result<(NaiveDate, NaiveDate)> {
-    if month.len() != 7
-        || !month.as_bytes().iter().enumerate().all(|(i, b)| {
-            if i == 4 {
-                *b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        })
-    {
-        bail!("invalid month")
-    }
-    let first = NaiveDate::parse_from_str(&format!("{month}-01"), "%Y-%m-%d")?;
-    if !(2000..=2100).contains(&first.year()) {
-        bail!("invalid month")
-    }
-    let next = if first.month() == 12 {
-        NaiveDate::from_ymd_opt(first.year() + 1, 1, 1)
-    } else {
-        NaiveDate::from_ymd_opt(first.year(), first.month() + 1, 1)
-    }
-    .unwrap();
-    Ok((first, next.pred_opt().unwrap()))
 }
 pub struct CourseBrowserCookie {
     pub name: String,
@@ -258,16 +233,6 @@ impl Core {
         }
         Ok(json!(exams))
     }
-    pub(crate) async fn card_stats(&self, month: &str, part: &str) -> Result<Value> {
-        let (first, last) = month_range(month)?;
-        let a = pku_campuscard::api::CardApi::new(&maintenance::card_token()?)?;
-        Ok(match part {
-            "total" => serde_json::to_value(a.get_turnover_count(&first, &last).await?)?,
-            "daily" => serde_json::to_value(a.get_daily_stats(month, 2).await?)?,
-            "category" => serde_json::to_value(a.get_category_stats(&first, &last, 2).await?)?,
-            _ => bail!("invalid statistics part"),
-        })
-    }
 }
 pub(crate) fn apply_course_metadata(row: &mut Value, metadata: &Value) {
     row["course_id"] = metadata["id"].clone();
@@ -330,14 +295,6 @@ mod tests {
         });
         assert_eq!(value["name"], "综合英语 (上)");
         assert_eq!(value["semester"], "26-27学年第1学期");
-    }
-    #[test]
-    fn month_boundaries() {
-        assert_eq!(month_range("2024-02").unwrap().1.to_string(), "2024-02-29");
-        assert_eq!(month_range("2026-12").unwrap().1.to_string(), "2026-12-31");
-        for s in ["2026-13", "2026-1", "../test", "0000-01"] {
-            assert!(month_range(s).is_err());
-        }
     }
     #[test]
     fn full_year_and_full_width_titles_share_the_same_semester() {

@@ -6,7 +6,6 @@ const day = (offset) =>
   new Date(Date.now() + offset * DAY).toLocaleDateString("en-CA", {
     timeZone: "Asia/Shanghai",
   });
-const month = () => day(0).slice(0, 7);
 
 const courses = [
   ["c1", "算法设计与分析", "25-26学年第1学期", true],
@@ -166,14 +165,6 @@ const transactions = () => ({
   })),
 });
 
-const daily = () =>
-  Object.fromEntries(
-    Array.from({ length: Number(day(0).slice(8)) }, (_, i) => [
-      `${month()}-${String(i + 1).padStart(2, "0")}`,
-      [3250, 2880, 4410, 1900, 0, 5120, 3660, 2540][(i * 3) % 8],
-    ]),
-  );
-
 let profile = {
   cohort: 2024,
   planId: "2024-信息科学技术学院-计算机科学与技术",
@@ -275,17 +266,6 @@ function answer(r) {
       ];
     case "transactions":
       return transactions();
-    case "cardStats":
-      return r.part === "total"
-        ? { income: 20000, expenses: 68340 }
-        : r.part === "daily"
-          ? daily()
-          : [
-              { turnoverType: "餐饮", amount: 52160 },
-              { turnoverType: "超市", amount: 9830 },
-              { turnoverType: "洗浴", amount: 3900 },
-              { turnoverType: "打印", amount: 2450 },
-            ];
     case "rooms":
       return rooms();
     case "scores":
