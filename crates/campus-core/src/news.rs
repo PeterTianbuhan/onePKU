@@ -2,7 +2,6 @@
 //! (MIT). See docs/licenses. EECS selectors verified against the official site;
 //! RSSHub's PKU route catalogue supplied source discovery, not copied code.
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine};
 use scraper::{Html, Selector};
 
 fn home(source: &str) -> Result<&'static str> {
@@ -737,21 +736,6 @@ impl Core {
             .cloned()
             .ok_or_else(|| anyhow!("请先刷新通知列表"))
     }
-}
-pub fn calendar_url(year: &str) -> Result<&'static str> {
-    Ok(match year {
-        "2026-2027" => "https://simso.pku.edu.cn/files/simso/schoolcalendar/2627.pdf",
-        "2025-2026" => "https://www.pku.edu.cn/Uploads/File/2025/01/17/u6789e9c75f2f9.pdf",
-        _ => bail!("该学年校历尚未接入"),
-    })
-}
-pub async fn calendar_pdf(year: &str) -> Result<Value> {
-    let url = calendar_url(year)?;
-    let bytes = body(client()?.get(url).send().await?, 8 * 1024 * 1024).await?;
-    if !bytes.starts_with(b"%PDF-") {
-        bail!("学校未返回校历 PDF")
-    }
-    Ok(json!({"year":year,"pdf":STANDARD.encode(bytes),"url":url}))
 }
 #[cfg(test)]
 mod tests {

@@ -67,9 +67,6 @@ pub enum Request {
     OpenLink {
         url: String,
     },
-    CalendarPdf {
-        year: String,
-    },
     CurriculumPages {
         volume: String,
         from: u32,
@@ -687,7 +684,6 @@ impl Core {
                     | Request::Hole { .. }
                     | Request::Rooms { .. }
                     | Request::Calendar
-                    | Request::CalendarPdf { .. }
                     | Request::News { .. }
                     | Request::NewsDetail { .. }
             )
@@ -749,7 +745,6 @@ impl Core {
             Request::HaoxueCandidates { name } => haoxue::candidates(name).await?,
             Request::SetHaoxueCourse { name, id } => haoxue::set_course(name, id)?,
             Request::SetDepartment { value } => news::set_department(value)?,
-            Request::CalendarPdf { year } => news::calendar_pdf(year).await?,
             Request::CurriculumPages {
                 volume,
                 from,

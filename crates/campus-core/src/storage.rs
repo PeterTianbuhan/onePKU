@@ -48,7 +48,6 @@ pub(crate) fn cacheable(req: &Request) -> bool {
             | Request::Content { .. }
             | Request::Holes { .. }
             | Request::Hole { .. }
-            | Request::CalendarPdf { .. }
             | Request::News { .. }
             | Request::NewsDetail { .. }
     )

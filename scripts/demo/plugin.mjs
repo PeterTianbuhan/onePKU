@@ -174,11 +174,6 @@ const daily = () =>
     ]),
   );
 
-// 一页空白 A4 横版 PDF：校历页只需要一份能渲染的文件。
-const blankPdf = Buffer.from(
-  "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]>>endobj\ntrailer<</Root 1 0 R>>\n",
-).toString("base64");
-
 let profile = {
   cohort: 2024,
   planId: "2024-信息科学技术学院-计算机科学与技术",
@@ -354,8 +349,6 @@ function answer(r) {
         hash_id: `v${i}`,
         room: "理教 107",
       }));
-    case "calendarPdf":
-      return { year: r.year, pdf: blankPdf, url: "https://www.pku.edu.cn/" };
     case "downloads":
       return [
         {

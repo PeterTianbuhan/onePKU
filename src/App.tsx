@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -34,7 +32,6 @@ import Curriculum from "./pages/Curriculum";
 import { normalizeProfile, onboardingSeenKey } from "./lib/profile";
 import { CardPage, Rooms } from "./pages/Life";
 import Notices from "./pages/Notices";
-const Calendar = lazy(() => import("./pages/Calendar"));
 import { useNotifications } from "./lib/notifications";
 import { readLocation } from "./lib/navigation";
 import Settings, { type Session } from "./pages/Settings";
@@ -42,7 +39,6 @@ const pages = [
   "课程",
   "作业",
   "通知",
-  "校历",
   "成绩",
   "培养方案",
   "空闲教室",
@@ -61,10 +57,7 @@ const groups = [
   },
   {
     label: "校园",
-    items: [
-      { name: "通知", icon: Bell },
-      { name: "校历", icon: BookOpenText },
-    ],
+    items: [{ name: "通知", icon: Bell }],
   },
   {
     label: "生活",
@@ -291,17 +284,6 @@ export default function App() {
               <Curriculum login={login} />
             ) : page === "通知" ? (
               <Notices login={login} />
-            ) : page === "校历" ? (
-              <Suspense
-                fallback={
-                  <div className="skeleton" aria-label="正在打开校历">
-                    <i />
-                    <i />
-                  </div>
-                }
-              >
-                <Calendar />
-              </Suspense>
             ) : page === "空闲教室" ? (
               <>
                 <Rooms login={login} />

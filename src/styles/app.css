@@ -1057,16 +1057,6 @@ tbody tr:last-child td {
   background: var(--hover);
   border-color: var(--scrollbar);
 }
-.calendar-text {
-  display: grid;
-  gap: 10px;
-  max-width: 740px;
-}
-.calendar-text p {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 13px;
-}
 .section-description {
   font-size: 12px;
   color: var(--muted);
@@ -1540,7 +1530,7 @@ tbody tr:last-child td {
   color: var(--danger);
 }
 
-/* Campus workspace: shared navigation, notification reader and original calendar. */
+/* Campus workspace: shared navigation and notification reader. */
 .sidebar nav {
   gap: 21px;
   overflow-y: auto;
@@ -1921,60 +1911,11 @@ input[type="checkbox"] {
   padding: 0;
   max-height: none;
 }
-.calendar-controls {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--sidebar);
-}
-.calendar-controls select {
-  min-width: 145px;
-}
-.calendar-control-separator {
-  border-left: 1px solid var(--border);
-  height: 22px;
-  margin: 0 8px;
-}
 .zoom-value {
   min-width: 43px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-}
-.calendar-viewport {
-  width: 100%;
-  overflow: auto;
-  /* 滚动条槽常驻：否则「出现滚动条 → 内容变窄 → 画布变矮 → 滚动条消失」会来回抖。 */
-  scrollbar-gutter: stable;
-  min-height: 300px;
-  max-height: 75vh;
-  background: var(--sidebar);
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-top: 0;
-  border-radius: 0 0 var(--radius) var(--radius);
-}
-.calendar-viewport canvas {
-  display: block;
-  background: var(--background);
-}
-.calendar-loading {
-  min-height: 420px;
-  padding: 80px;
-  text-align: center;
-  color: var(--muted);
-  border: 1px solid var(--border);
-}
-.calendar-caption {
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 16px;
-}
-.calendar-controls .subtle {
-  font-size: 11px;
 }
 @media (max-width: 1100px) {
   .news-workspace {
@@ -1988,9 +1929,6 @@ input[type="checkbox"] {
   }
   .news-reader h2 {
     font-size: 20px;
-  }
-  .calendar-controls .subtle {
-    display: none;
   }
 }
 @media (max-width: 900px) {
@@ -2013,9 +1951,6 @@ input[type="checkbox"] {
   .heading-actions .button {
     font-size: 12px;
     padding: 7px 9px;
-  }
-  .calendar-controls {
-    flex-wrap: wrap;
   }
   .sidebar {
     padding-top: 24px;

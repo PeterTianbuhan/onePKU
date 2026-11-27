@@ -38,12 +38,7 @@ export function useResource<T>(request: Request, enabled = true) {
     queryFn: ({ signal }) => call<T>(request, signal),
     enabled,
     retry: false,
-    staleTime:
-      request.kind === "localMaterials"
-        ? 0
-        : request.kind === "calendarPdf"
-          ? 24 * 60 * 60 * 1000
-          : 5 * 60 * 1000,
+    staleTime: request.kind === "localMaterials" ? 0 : 5 * 60 * 1000,
     refetchInterval:
       request.kind === "localMaterials"
         ? 5000

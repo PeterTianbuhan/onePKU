@@ -15,7 +15,7 @@ React 页面  ──useResource({kind:"scores"})──▶  src/lib/api.ts  call(
                                                      │
               ┌──────────────────────────────────────┼──────────────────────────────────┐
               ▼                                      ▼                                  ▼
-   vendor/pkucli 各 crate                  本地文件（下载、缓存、偏好）             公开站点（通知、校历）
+   vendor/pkucli 各 crate                  本地文件（下载、缓存、偏好）             公开站点（通知）
    course / treehole / campuscard / …      ~/Downloads/OnePKU、应用缓存目录         reqwest + scraper
 ```
 
@@ -26,7 +26,7 @@ React 页面  ──useResource({kind:"scores"})──▶  src/lib/api.ts  call(
 ### 前端 `src/`
 
 - `App.tsx`：侧栏、页面切换（hash 路由，见 `lib/navigation.ts`）、全局登录弹窗、下载面板。
-- `pages/`：课程、作业、成绩、培养方案、通知、校历、生活（校园卡、空闲教室）、设置。`Treehole.tsx` 与 `Bookings.tsx` 保留代码但未挂到导航。
+- `pages/`：课程、作业、成绩、培养方案、通知、生活（校园卡、空闲教室）、设置。`Treehole.tsx` 与 `Bookings.tsx` 保留代码但未挂到导航。
 - `components/ui.tsx`：`Button`、`Resource`、`Empty`、`Modal`、`Search`、`Pager`。`Resource` 负责骨架、旧数据标注、局部错误与"重新登录"按钮，所有数据块都包在它里面。
 - `lib/api.ts`：`call`、`useResource`（TanStack Query，5 分钟 staleTime）、`action`、`openOfficial`，以及请求到服务的映射 `serviceFor`，登录变化时按服务清空查询。
 - `lib/grades.ts`：GPA 与加权平均的官方公式。`lib/curriculum.ts`（培养方案匹配）与此并列。
@@ -56,7 +56,7 @@ React 页面  ──useResource({kind:"scores"})──▶  src/lib/api.ts  call(
 | `playback.rs`                 | 边下边播：本机随机端口媒体服务、分片缓存、观看位置；签名地址与密钥只在内存 |
 | `subtitles.rs`                | 可选字幕组件的检测、分段识别、导入                                         |
 | `writes.rs`                   | 作业首次提交的暂存、确认、回执核对、待核对记录                             |
-| `news.rs`                     | 学校/单位/教务/信科/图书馆通知抓取与正文清洗、校历 PDF、外链打开           |
+| `news.rs`                     | 学校/单位/教务/信科/图书馆通知抓取与正文清洗、外链打开                     |
 | `reminders.rs`、`bookings.rs` | 保留代码，界面已撤下                                                       |
 | `bin/preview.rs`              | 浏览器验收用的本机 HTTP 服务，把 `/api` 转给同一个 `Core`                  |
 
