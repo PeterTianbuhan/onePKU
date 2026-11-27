@@ -10,6 +10,7 @@ colors:
   background: "#FFFFFF"
   sidebar: "#F6F7F9"
   border: "#D4D6DC"
+  line: "#E6E8ED"
   success: "#32785A"
   success-soft: "#EDF6F0"
   warning: "#8A621F"
@@ -26,6 +27,7 @@ darkColors:
   background: "#16181C"
   sidebar: "#1E2126"
   border: "#33373F"
+  line: "#2A2E35"
   success: "#63A985"
   success-soft: "#1D2A23"
   warning: "#C79A54"
@@ -67,7 +69,7 @@ components:
 
 ## Colors
 
-background 白色承载内容，sidebar 浅灰区分导航，border 仅用于区域边界。primary 表示当前页面、日期和主要动作，primary-soft 用作导航与通知选中底色；success/warning/danger 表示状态并始终配文字。焦点为 primary 实线外圈，disabled 降低不透明度但保留可读文字。
+background 白色承载内容，sidebar 浅灰区分导航，border 仅用于输入框等控件的边界，line 是更浅的一档，用于卡片外框和列表行分隔线。primary 表示当前页面、日期和主要动作，primary-soft 用作导航与通知选中底色；success/warning/danger 表示状态并始终配文字。焦点为 primary 实线外圈，disabled 降低不透明度但保留可读文字。
 
 深色是同一套语义色的另一组取值（darkColors），挂在 `html[data-theme="dark"]` 上，由 src/lib/theme.ts 按「跟随系统 / 浅色 / 深色」三种模式切换，默认跟随系统；切换写本机偏好并同步原生窗口主题，页面与标题栏不会一个深一个浅。深色下 primary 提亮为 #C75E71 以保持对比，primary-soft 变成带红调的深色面；视频播放器与校历画布本来就是深色底，不随主题变化。两套配色都只改颜色令牌，不新增语义。
 

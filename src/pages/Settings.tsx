@@ -334,10 +334,7 @@ export default function Settings({
 
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>设置</h1>
-        </div>
+      <header className="page-tools">
         <span className="version">v{APP_VERSION}</span>
       </header>
 

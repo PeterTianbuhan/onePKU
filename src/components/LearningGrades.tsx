@@ -30,9 +30,7 @@ export default function LearningGrades({
       service="course"
       login={login}
       className="resource-plain"
-      heading={
-        <span className="subtle">过程成绩 · 正式成绩请在“成绩”核对</span>
-      }
+      heading={<span className="subtle">过程成绩</span>}
     >
       {(data) => (
         <>

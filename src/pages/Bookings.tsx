@@ -39,9 +39,6 @@ export default function Bookings({ login }: { login: Login }) {
   const selected = sites.find((s) => s.id === site)!;
   return (
     <>
-      <header className="page-heading">
-        <h1>场地预约</h1>
-      </header>
       <div className="tabs">
         {sites.map((s) => (
           <button
@@ -78,8 +75,7 @@ export default function Bookings({ login }: { login: Login }) {
         <section className="resource">
           <h2>查看时间 × 场地</h2>
           <p className="section-description">
-            当前在学校预约窗口查看实时表格。OnePKU
-            尚未接入此系统的时段数据，预约结果请以学校“我的预约”为准。
+            实时时段表在学校预约窗口里查看。
           </p>
         </section>
       )}

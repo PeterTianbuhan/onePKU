@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { GraduationCap } from "lucide-react";
-import { action, openOfficial, useResource, type Course } from "../lib/api";
+import { action, useResource, type Course } from "../lib/api";
 import type { Scores } from "../lib/grades";
 import {
   computeProgress,
@@ -15,11 +15,8 @@ import {
   normalizeCourseName,
   overrideKeyOf,
   planIndex,
-  planIndexMeta,
   sectionChoices,
-  type DraftCourse,
   type MatchedCourse,
-  type PlanCandidate,
   type Progress,
   type ProgressSection,
 } from "../lib/curriculum";
@@ -80,12 +77,6 @@ function measure(s: ProgressSection) {
   };
 }
 /** 这一类（含其子类）里有没有教学网的在修课程。 */
-function holdsInProgress(s: ProgressSection): boolean {
-  return (
-    s.courses.some((c) => c.status === "inProgress") ||
-    s.children.some(holdsInProgress)
-  );
-}
 function gap(s: ProgressSection) {
   if (s.min === undefined || s.unit === "学时") return null;
   const m = measure(s);
@@ -108,15 +99,7 @@ type Editor = {
   pinned: Record<string, string>;
   onCredit: (name: string, credits: number | null) => void;
   onOverride: (course: MatchedCourse, sectionId: string | null) => void;
-  /** 在中栏列出能填这一类的课。 */
-  focus: string | null;
-  onFocus: (sectionId: string) => void;
 };
-function gapText(s: ProgressSection) {
-  const g = gap(s);
-  if (g === null) return "";
-  return g === 0 ? "已满足" : `还差 ${fmt(g)} ${measure(s).unit}`;
-}
 /** 手填学分以规范化课程名为键；清空就是不再手填，回到成绩或方案的口径。 */
 function withManualCredit(
   saved: Profile,
@@ -160,13 +143,7 @@ function withDirection(
   return { ...saved, directions };
 }
 
-export default function Curriculum({
-  login,
-  navigate,
-}: {
-  login: Login;
-  navigate: (page: string) => void;
-}) {
+export default function Curriculum({ login }: { login: Login }) {
   const profileQuery = useProfile();
   const scores = useResource<Scores>({ kind: "scores" });
   const courses = useResource<Course[]>({ kind: "allCourses" });
@@ -267,13 +244,7 @@ export default function Curriculum({
 
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>培养方案</h1>
-          <p className="page-subtitle">
-            按教务部公开的培养方案计算学分完成情况，以学校毕业审查为准。
-          </p>
-        </div>
+      <header className="page-tools">
         {saved && !editing && (
           <Button variant="quiet" onClick={() => setDraft({ ...saved })}>
             修改年级与专业
@@ -371,7 +342,6 @@ export default function Curriculum({
             onCredit={(name, credits) =>
               void persist(withManualCredit(saved, name, credits))
             }
-            onDraft={(draft) => void persist({ ...saved, draft })}
           />
           {saved.secondaryPlanId && (
             <PlanProgress
@@ -404,25 +374,8 @@ export default function Curriculum({
               onCredit={(name, credits) =>
                 void persist(withManualCredit(saved, name, credits))
               }
-              onDraft={(draft) => void persist({ ...saved, draft })}
             />
           )}
-          <p className="subtle curriculum-footnote">
-            数据来自教务部公开 PDF（索引更新于 {planIndexMeta.generatedAt}
-            ），由社区整理，可能有误。
-            <button
-              className="text-button"
-              onClick={() =>
-                void action({ kind: "openLink", url: planIndexMeta.source })
-              }
-            >
-              教务部培养方案页
-            </button>
-            ·
-            <button className="text-button" onClick={() => navigate("设置")}>
-              在设置中修改资料
-            </button>
-          </p>
         </>
       ) : null}
     </>
@@ -439,7 +392,6 @@ function PlanProgress({
   onOverride,
   onDirection,
   onCredit,
-  onDraft,
 }: {
   planId: string;
   profile: Profile;
@@ -450,7 +402,6 @@ function PlanProgress({
   onOverride: (course: MatchedCourse, sectionId: string | null) => void;
   onDirection: (sectionId: string, groupId: string | null) => void;
   onCredit: (name: string, credits: number | null) => void;
-  onDraft: (draft: DraftCourse[]) => void;
 }) {
   const plan = useQuery({
     queryKey: ["plan", planId],
@@ -475,7 +426,7 @@ function PlanProgress({
             directions: directionsFor(planId, profile.directions),
             manualCredits: profile.manualCredits,
             catalog: catalog.data,
-            draft: profile.draft,
+            draft: [],
           })
         : null,
     [
@@ -487,7 +438,6 @@ function PlanProgress({
       profile.directions,
       profile.manualCredits,
       catalog.data,
-      profile.draft,
       planId,
     ],
   );
@@ -517,8 +467,6 @@ function PlanProgress({
       onDirection={onDirection}
       onCredit={onCredit}
       onOverride={onOverride}
-      draft={profile.draft}
-      onDraft={onDraft}
     />
   );
 }
@@ -533,8 +481,6 @@ function ProgressView({
   onDirection,
   onCredit,
   onOverride,
-  draft,
-  onDraft,
 }: {
   progress: Progress;
   courseNote: string;
@@ -545,34 +491,22 @@ function ProgressView({
   onDirection: (sectionId: string, groupId: string | null) => void;
   onCredit: (name: string, credits: number | null) => void;
   onOverride: (course: MatchedCourse, sectionId: string | null) => void;
-  draft: DraftCourse[];
-  onDraft: (draft: DraftCourse[]) => void;
 }) {
   const { plan, sections, pending, ignored, totals } = progress;
   const splits = directionSplits(plan);
   const choices = sectionChoices(progress);
-  const [focus, setFocus] = useState<string | null>(null);
   const editor: Editor = {
     choices,
     pinned,
     onCredit,
     onOverride,
-    focus,
-    onFocus: setFocus,
   };
-  const unknownCourses = sections
-    .flatMap((s) => [s, ...s.children])
-    .flatMap((s) => s.courses)
-    .filter((c) => c.credits === null && c.status === "passed");
-  const [selected, setSelected] = useState<string>("total");
   const [sourceOpen, setSourceOpen] = useState(false);
   const inferredTitle = plan.titleInference;
   const totalGap =
     totals.required !== null
       ? Math.max(0, totals.required - totals.earned - totals.inProgress)
       : null;
-  const current =
-    selected === "total" ? null : sections.find((s) => s.id === selected);
   const hasEnglishRange = sections.some((s) =>
     s.children.some(
       (c) => /英语/.test(c.name) && c.min !== undefined && c.min !== c.max,
@@ -586,16 +520,26 @@ function ProgressView({
     >
       <div className="resource-heading">
         <div>
-          <h2>
+          <h2
+            title={
+              hasEnglishRange && !englishChosen
+                ? "大学英语按分级修 2～8 学分。在“修改年级与专业”里选择英语分级后，英语学分会固定下来。"
+                : undefined
+            }
+          >
             {secondary ? "双学位 / 辅修：" : ""}
             {plan.school} · {plan.title}
           </h2>
-          <p className="subtle">
+          <p
+            className="subtle"
+            title={
+              inferredTitle
+                ? `专业名按 ${inferredTitle.from} 版推断，如不对请在“修改年级与专业”里改`
+                : undefined
+            }
+          >
             {plan.volume}
             {plan.degree ? ` · ${plan.degree}` : ""}
-            {inferredTitle
-              ? ` · 专业名按 ${inferredTitle.from} 版推断，请核对`
-              : ""}
           </p>
         </div>
         <Button variant="quiet" onClick={() => setSourceOpen(true)}>
@@ -631,48 +575,26 @@ function ProgressView({
           ))}
         </div>
       )}
-      <div className="ring-grid" role="tablist" aria-label="学分系列">
+      <div className="ring-grid" aria-label="还差多少">
         <RingCard
-          id="total"
           name="毕业总学分"
           value={totals.earned}
           pending={totals.inProgress}
           target={totals.required}
+          gap={totalGap}
           unit="学分"
-          detail={
-            totals.required === null
-              ? "方案未标注总学分"
-              : totalGap === 0
-                ? "已满足"
-                : `在修 ${fmt(totals.inProgress)} · 还差 ${fmt(totalGap!)}`
-          }
-          selected={selected === "total"}
-          onSelect={() => setSelected("total")}
         />
         {sections.map((s) => {
           const m = measure(s);
           return (
             <RingCard
               key={s.id}
-              id={s.id}
               name={s.name}
               value={m.value}
               pending={m.pending}
               target={s.min ?? null}
+              gap={gap(s)}
               unit={m.unit}
-              detail={
-                s.min === undefined
-                  ? "方案未标注要求"
-                  : [
-                      m.pending ? `在修 ${fmt(m.pending)}` : "",
-                      m.draft ? `草稿 ${fmt(m.draft)}` : "",
-                      gapText(s),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-              }
-              selected={selected === s.id}
-              onSelect={() => setSelected(s.id)}
             />
           );
         })}
@@ -682,27 +604,11 @@ function ProgressView({
           {courseNote}
         </p>
       )}
-      {totals.unknownCredits > 0 && (
-        <p className="subtle">
-          已归类课程中有 {totals.unknownCredits}{" "}
-          门已通过的课学分未知，未计入合计：
-          {unknownCourses.map((c) => c.name).join("、")}。
-          学分优先取成绩记录，缺失时取当前方案的匹配课程。
-        </p>
-      )}
-      {hasEnglishRange && !englishChosen && (
-        <p className="subtle curriculum-hint">
-          大学英语按分级修 2～8
-          学分。在“修改年级与专业”里选择你的英语分级后，这里会按分级固定英语学分，大类总额随之按各子系列求和。
-        </p>
-      )}
-      {/* 「待确认」放在卡片下面，不跟着圆环切换。 */}
       {pending.length > 0 && (
         <div className="curriculum-pending">
-          <h3>待确认（{pending.length}）</h3>
-          <p className="subtle">
-            这些课在方案课程表里没有同名条目，也无法按类别判断。归类只保存在本机，可随时改；归类不会自动补齐未知学分。
-          </p>
+          <h3 title="这些课在方案里找不到对应条目，归到哪一类由你定，只存在本机。">
+            待归类（{pending.length}）
+          </h3>
           <ul>
             {pending.map((c) => (
               <li key={c.key}>
@@ -745,48 +651,10 @@ function ProgressView({
           </ul>
         </div>
       )}
-      <div className="planner">
-        <div
-          className="section-detail planner-gaps"
-          role="tabpanel"
-          aria-label={current ? `${current.name}明细` : "全部学分系列明细"}
-        >
-          {current?.note && (
-            <p className="subtle detail-note">{current.note}</p>
-          )}
-          {current ? (
-            <>
-              {current.children.map((c) => (
-                <DetailRow key={c.id} section={c} autoOpen editor={editor} />
-              ))}
-              {(current.courses.length > 0 ||
-                current.children.length === 0) && (
-                <>
-                  {current.children.length > 0 && (
-                    <p className="subtle curriculum-hint">
-                      本类直属课程（不含上面各系列的课）
-                    </p>
-                  )}
-                  <CourseList courses={current.courses} editor={editor} />
-                </>
-              )}
-            </>
-          ) : (
-            sections.map((s) => (
-              <DetailRow key={s.id} section={s} top editor={editor} />
-            ))
-          )}
-        </div>
-        <div className="planner-side">
-          <CandidatePanel
-            progress={progress}
-            sectionId={focus ?? current?.id ?? null}
-            choices={choices}
-            draft={draft}
-            onDraft={onDraft}
-          />
-          <DraftPanel progress={progress} draft={draft} onDraft={onDraft} />
-        </div>
+      <div className="section-detail">
+        {sections.map((s) => (
+          <DetailRow key={s.id} section={s} top editor={editor} />
+        ))}
       </div>
       {ignored.length > 0 && (
         <details className="settings-explanation">
@@ -842,151 +710,105 @@ function ProgressView({
   );
 }
 
+/** 圆心只放还差多少；已修、在修由圆环本身表示。 */
 function RingCard({
-  id,
   name,
   value,
   pending,
   target,
+  gap,
   unit,
-  detail,
-  selected,
-  onSelect,
 }: {
-  id: string;
   name: string;
   value: number;
   pending: number;
   target: number | null;
+  gap: number | null;
   unit: string;
-  detail: string;
-  selected: boolean;
-  onSelect: () => void;
 }) {
-  const complete = target !== null && value >= target;
+  const complete = gap === 0;
   return (
-    <button
-      type="button"
-      role="tab"
-      id={`ring-${id}`}
-      aria-selected={selected}
-      className={`ring-card ${selected ? "selected" : ""}`}
-      onClick={onSelect}
+    <div
+      className="ring-card"
+      title={
+        target === null
+          ? "方案未标注要求"
+          : `已修 ${fmt(value)}${pending ? ` · 在修 ${fmt(pending)}` : ""} / ${fmt(target)} ${unit}`
+      }
     >
       <CurriculumRing
         value={value}
         pending={pending}
         target={target}
         complete={complete}
+        size={104}
+        stroke={9}
       >
-        <strong>{fmt(value)}</strong>
-        <small>{target !== null ? `/ ${fmt(target)}` : unit}</small>
+        {gap === null ? (
+          <small>—</small>
+        ) : complete ? (
+          <strong className="ring-done-mark">✓</strong>
+        ) : (
+          <>
+            <small>还差</small>
+            <strong>{fmt(gap)}</strong>
+          </>
+        )}
       </CurriculumRing>
       <span className="ring-name">{name}</span>
-      <span className={`ring-detail ${complete ? "complete" : ""}`}>
-        {detail}
-      </span>
-    </button>
+    </div>
   );
 }
 
+/**
+ * 大类只是分组标题，数字在上面的圆环里；子类一行一个「还差」。
+ * 课程明细点名字才展开。
+ */
 function DetailRow({
   section,
   top = false,
-  autoOpen = false,
   editor,
 }: {
   section: ProgressSection;
   top?: boolean;
-  /** 选中的类别下面直接摊开在修与已修，不用再点一次「N 门课」。 */
-  autoOpen?: boolean;
   editor: Editor;
 }) {
-  // 含在修课的系列默认就展开：在修课没有学分、不进合计，折叠起来等于看不见。
-  // 课往往记在子系列上，所以要看整棵子树。
-  const [open, setOpen] = useState(autoOpen || holdsInProgress(section));
-  useEffect(() => {
-    if (autoOpen) setOpen(true);
-  }, [autoOpen]);
-  const m = measure(section);
-  const target = section.min ?? null;
-  const ratio = (n: number) => (target ? Math.min(100, (100 * n) / target) : 0);
+  const [open, setOpen] = useState(false);
   const g = gap(section);
-  const complete = g === 0 && target !== null;
   const hasCourses = section.courses.length > 0;
   const hasChildren = section.children.length > 0;
+  const expandable = hasCourses || (!top && hasChildren);
+  const showChildren = hasChildren && (top || open);
+  const tip = [requirementText(section), section.note]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div
-      className={`detail-row ${top ? "top" : ""} ${complete ? "complete" : ""}`}
-    >
-      <div className="detail-main">
-        <div className="detail-title">
-          <span className="detail-name">{section.name}</span>
-          {section.requirement || target !== null ? (
-            <span className="subtle">{requirementText(section)}</span>
-          ) : null}
-          {target === null && section.requirement && (
-            <span className="badge" title="这条要求只有文字，没有自动核对">
-              未自动检查
-            </span>
-          )}
-          {section.note && <span className="subtle">· {section.note}</span>}
-        </div>
-        <div className="detail-bar" aria-hidden="true">
-          {m.draft > 0 && (
-            <i
-              className="draft"
-              style={{ width: `${ratio(m.value + m.pending + m.draft)}%` }}
-            />
-          )}
-          <i
-            className="pending"
-            style={{ width: `${ratio(m.value + m.pending)}%` }}
-          />
-          <i className="done" style={{ width: `${ratio(m.value)}%` }} />
-        </div>
-      </div>
-      <div className="detail-numbers">
-        <strong>{fmt(m.value)}</strong>
-        <span className="subtle">
-          {target !== null ? ` / ${fmt(target)} ${m.unit}` : ` ${m.unit}`}
-        </span>
-        {m.pending > 0 && (
-          <span className="subtle"> · 在修 {fmt(m.pending)}</span>
-        )}
-        {m.draft > 0 && <span className="subtle"> · 草稿 {fmt(m.draft)}</span>}
-        <span className={`detail-gap ${complete ? "complete" : ""}`}>
-          {gapText(section)}
-        </span>
-      </div>
-      {section.note && <p className="subtle detail-note">{section.note}</p>}
-      {!hasChildren && (
+    <div className={`detail-row ${top ? "top" : ""}`}>
+      {expandable ? (
         <button
           type="button"
-          className={`text-button detail-find ${editor.focus === section.id ? "active" : ""}`}
-          aria-pressed={editor.focus === section.id}
-          onClick={() => editor.onFocus(section.id)}
-        >
-          找课
-        </button>
-      )}
-      {(hasCourses || hasChildren) && (
-        <button
-          type="button"
-          className="text-button detail-toggle"
+          className="detail-name detail-name-button"
           aria-expanded={open}
+          title={tip || undefined}
           onClick={() => setOpen(!open)}
         >
-          {open
-            ? "收起"
-            : hasChildren
-              ? hasCourses
-                ? `${section.children.length} 个系列 · ${section.courses.length} 门课`
-                : `${section.children.length} 个系列`
-              : `${section.courses.length} 门课`}
+          {section.name}
         </button>
+      ) : (
+        <span className="detail-name" title={tip || undefined}>
+          {section.name}
+        </span>
       )}
-      {open && hasChildren && (
+      {!top && (
+        <span className={`detail-gap ${g === 0 ? "complete" : ""}`}>
+          {g === null
+            ? requirementText(section)
+            : g === 0
+              ? "已满足"
+              : `还差 ${fmt(g)} ${measure(section).unit}`}
+        </span>
+      )}
+      {showChildren && (
         <div className="detail-children">
           {section.children.map((c) => (
             <DetailRow key={c.id} section={c} editor={editor} />
@@ -994,14 +816,7 @@ function DetailRow({
         </div>
       )}
       {open && hasCourses && (
-        <>
-          {hasChildren && (
-            <p className="subtle curriculum-hint">
-              本类直属课程（不含上面各系列的课）
-            </p>
-          )}
-          <CourseList courses={section.courses} editor={editor} />
-        </>
+        <CourseList courses={section.courses} editor={editor} />
       )}
     </div>
   );
@@ -1021,7 +836,6 @@ function CourseList({
   const done = courses.filter(
     (c) => c.status !== "inProgress" && c.status !== "planned",
   );
-  const missing = doing.filter((c) => c.credits === null).length;
   const row = (c: MatchedCourse) => {
     const pinned =
       (c.code ? editor.pinned[c.code] : undefined) ??
@@ -1029,9 +843,8 @@ function CourseList({
     return (
       <li key={c.key}>
         <span className="course-name">{c.name}</span>
-        <span className="subtle">
+        <span className="subtle" title={c.via ? viaLabel[c.via] : undefined}>
           {c.term}
-          {c.via ? ` · ${viaLabel[c.via]}` : ""}
         </span>
         <span className={`course-status ${c.status}`}>
           {statusLabel[c.status]}
@@ -1076,204 +889,11 @@ function CourseList({
   };
   return (
     <>
-      {missing > 0 && (
-        <p className="subtle curriculum-hint">
-          在修 {doing.length} 门里有 {missing} 门没填学分，填了才计入合计。
-        </p>
-      )}
       <ul className="course-list">
-        {doing.length > 0 && (
-          <li className="course-group">在修课程 {doing.length} 门</li>
-        )}
         {doing.map(row)}
-        {planned.length > 0 && (
-          <li className="course-group">草稿中 {planned.length} 门</li>
-        )}
         {planned.map(row)}
-        {done.length > 0 && (
-          <li className="course-group">已修课程 {done.length} 门</li>
-        )}
         {done.map(row)}
       </ul>
     </>
-  );
-}
-
-/** 一类及其所有子类的 id。 */
-function subtreeIds(sections: ProgressSection[], id: string): Set<string> {
-  const out = new Set<string>();
-  const walk = (s: ProgressSection, inside: boolean) => {
-    const hit = inside || s.id === id;
-    if (hit) out.add(s.id);
-    s.children.forEach((c) => walk(c, hit));
-  };
-  sections.forEach((s) => walk(s, false));
-  return out;
-}
-function findSection(
-  sections: ProgressSection[],
-  id: string,
-): ProgressSection | null {
-  for (const s of sections) {
-    if (s.id === id) return s;
-    const hit = findSection(s.children, id);
-    if (hit) return hit;
-  }
-  return null;
-}
-function toggleDraft(draft: DraftCourse[], c: PlanCandidate): DraftCourse[] {
-  return draft.some((d) => d.code === c.code)
-    ? draft.filter((d) => d.code !== c.code)
-    : [...draft, { code: c.code, name: c.name, credits: c.credits }];
-}
-
-/** 中栏：选中一类，列出方案里能填它、还没修也没在修的课。 */
-function CandidatePanel({
-  progress,
-  sectionId,
-  choices,
-  draft,
-  onDraft,
-}: {
-  progress: Progress;
-  sectionId: string | null;
-  choices: { id: string; label: string }[];
-  draft: DraftCourse[];
-  onDraft: (draft: DraftCourse[]) => void;
-}) {
-  const section = sectionId ? findSection(progress.sections, sectionId) : null;
-  const label = (id: string) => choices.find((c) => c.id === id)?.label ?? id;
-  const ids = section ? subtreeIds(progress.sections, section.id) : null;
-  const rows = ids
-    ? progress.candidates.filter((c) => c.sectionIds.some((id) => ids.has(id)))
-    : [];
-  const g = section ? gap(section) : null;
-  return (
-    <section className="planner-panel" aria-label="候选课程">
-      <h3>{section ? `能填「${section.name}」的课` : "候选课程"}</h3>
-      {!section ? (
-        <p className="subtle">
-          在左边点一类的「找课」，这里列出方案里能填它的课。
-        </p>
-      ) : (
-        <>
-          <p className="subtle">
-            {g === null
-              ? "方案没有给这一类学分要求。"
-              : g === 0
-                ? "这一类已满足（含在修与草稿）。"
-                : `还差 ${fmt(g)} ${measure(section).unit}。`}
-          </p>
-          {rows.length === 0 ? (
-            <p className="subtle">
-              方案没有为这一类列出具体课程（或都已修完），要从全校开课目录里挑。
-            </p>
-          ) : (
-            <ul className="candidate-list">
-              {rows.map((c) => {
-                const others = c.sectionIds.filter((id) => !ids!.has(id));
-                return (
-                  <li key={c.code}>
-                    <div className="grow">
-                      <strong>{c.name}</strong>
-                      <span className="subtle">
-                        {c.code}
-                        {c.credits !== null ? ` · ${fmt(c.credits)} 学分` : ""}
-                        {c.term ? ` · 建议 ${c.term}` : ""}
-                      </span>
-                      {others.length > 0 && (
-                        <span className="subtle candidate-multi">
-                          也能计入：{others.map(label).join("、")}
-                        </span>
-                      )}
-                    </div>
-                    <Button
-                      variant="quiet"
-                      aria-pressed={c.inDraft}
-                      onClick={() => onDraft(toggleDraft(draft, c))}
-                    >
-                      {c.inDraft ? "移出草稿" : "放入草稿"}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="subtle planner-placeholder">
-            本学期开课信息（班号、教师、上课时间）需导入后显示。
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** 右栏：下学期草稿，只存本机，选课仍在选课网原站完成。 */
-function DraftPanel({
-  progress,
-  draft,
-  onDraft,
-}: {
-  progress: Progress;
-  draft: DraftCourse[];
-  onDraft: (draft: DraftCourse[]) => void;
-}) {
-  const placed = new Map<string, string>();
-  const walk = (s: ProgressSection, path: string) => {
-    for (const c of s.courses)
-      if (c.status === "planned" && c.code) placed.set(c.code, path);
-    s.children.forEach((child) => walk(child, `${path} · ${child.name}`));
-  };
-  progress.sections.forEach((s) => walk(s, s.name));
-  const total = draft.reduce((n, d) => n + (d.credits ?? 0), 0);
-  const deltas = progress.sections.filter((s) => s.draft > 0);
-  return (
-    <section className="planner-panel" aria-label="下学期草稿">
-      <h3>下学期草稿</h3>
-      {draft.length === 0 ? (
-        <p className="subtle">
-          还没有课。从中间的候选里放进来，左边的缺口会跟着变。
-        </p>
-      ) : (
-        <>
-          <p className="draft-total">
-            <strong>{fmt(total)}</strong> 学分 · {draft.length} 门
-          </p>
-          {deltas.length > 0 && (
-            <p className="subtle">
-              {deltas.map((s) => `${s.name} +${fmt(s.draft)}`).join(" · ")}
-            </p>
-          )}
-          <ul className="candidate-list">
-            {draft.map((d) => (
-              <li key={d.code}>
-                <div className="grow">
-                  <strong>{d.name}</strong>
-                  <span className="subtle">
-                    {d.code}
-                    {d.credits !== null ? ` · ${fmt(d.credits)} 学分` : ""}
-                    {` · ${placed.get(d.code) ?? "待确认归类"}`}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="text-button"
-                  aria-label={`移出草稿 ${d.name}`}
-                  onClick={() =>
-                    onDraft(draft.filter((x) => x.code !== d.code))
-                  }
-                >
-                  移出
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p className="subtle planner-placeholder">
-        课表与时间冲突检查：有了开课时间数据后显示。
-      </p>
-      <Button onClick={() => void openOfficial("elective")}>去选课</Button>
-    </section>
   );
 }

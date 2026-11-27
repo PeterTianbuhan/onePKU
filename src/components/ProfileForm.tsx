@@ -155,7 +155,6 @@ export default function ProfileForm({
             <option key={p.id} value={p.id}>
               {p.title}
               {p.kind === "project" ? "（项目）" : ""}
-              {p.warnings ? " ·数据待核对" : ""}
             </option>
           ))}
         </select>

@@ -69,7 +69,7 @@ function mount() {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <LocalMaterials course="course-id" search="" login={() => {}} />
+      <LocalMaterials course="course-id" login={() => {}} />
     </QueryClientProvider>,
   );
   return requests;
@@ -186,7 +186,7 @@ it("merges only the matching download copy and restores download after removing 
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <LocalMaterials course="course-id" search="" login={() => {}} />
+      <LocalMaterials course="course-id" login={() => {}} />
     </QueryClientProvider>,
   );
   await screen.findByText(/已下载 · 本地副本/);
@@ -251,7 +251,7 @@ it("keeps local copies usable when the school materials cannot load", async () =
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <LocalMaterials course="course-id" search="" login={() => {}} />
+      <LocalMaterials course="course-id" login={() => {}} />
     </QueryClientProvider>,
   );
   await screen.findByText("教学网暂不可用");

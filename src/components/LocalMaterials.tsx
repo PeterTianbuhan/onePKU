@@ -36,11 +36,9 @@ function size(bytes: number) {
 }
 export default function LocalMaterials({
   course,
-  search,
   login,
 }: {
   course: string;
-  search: string;
   login: Login;
 }) {
   const q = useResource<Material[]>({ kind: "localMaterials", course });
@@ -70,8 +68,6 @@ export default function LocalMaterials({
   const remaining = files.filter(
     (f) => !identities(f).some((id) => ids.has(id)),
   );
-  const matches = (name: string) =>
-    name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
   const copies = new Map<string, Material[]>();
   for (const file of files) {
     for (const id of identities(file))
@@ -281,14 +277,7 @@ export default function LocalMaterials({
         service="course"
       >
         {(data) => {
-          const rows = data.filter(
-            (c) =>
-              matches(c.title) ||
-              c.attachments.some(
-                (a) =>
-                  matches(a.name) || localFor(a).some((f) => matches(f.name)),
-              ),
-          );
+          const rows = data;
           return rows.length ? (
             <div className="content-list">
               {rows.map((c, i) => {
@@ -319,7 +308,7 @@ export default function LocalMaterials({
                   <details
                     key={`${c.id}-${i}`}
                     className="content-item"
-                    open={!!search.trim() || rows.length < 5}
+                    open={rows.length < 5}
                   >
                     <summary>
                       <FileText size={16} />
@@ -357,9 +346,7 @@ export default function LocalMaterials({
               })}
             </div>
           ) : (
-            <p className="compact-empty">
-              {search ? "没有匹配的教学网资料" : "教学网暂未列出资料"}
-            </p>
+            <p className="compact-empty">教学网暂未列出资料</p>
           );
         }}
       </Resource>
@@ -374,16 +361,12 @@ export default function LocalMaterials({
           service="course"
         >
           {() =>
-            remaining.some((f) => matches(f.name)) ? (
+            remaining.length ? (
               <div className="local-material-list">
-                {remaining
-                  .filter((f) => matches(f.name))
-                  .map((f) => fileRow(f))}
+                {remaining.map((f) => fileRow(f))}
               </div>
             ) : (
-              <p className="compact-empty">
-                {search ? "没有匹配的本机资料" : "还没有本机资料"}
-              </p>
+              <p className="compact-empty">还没有本机资料</p>
             )
           }
         </Resource>

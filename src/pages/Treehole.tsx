@@ -26,10 +26,7 @@ export default function Treehole({ login }: { login: Login }) {
   const q = useResource<Hole[]>({ kind: "holes", ...filter });
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>树洞</h1>
-        </div>
+      <header className="page-tools">
         <Button onClick={() => void openOfficial("treehole")}>打开树洞</Button>
       </header>
       <div className="toolbar">

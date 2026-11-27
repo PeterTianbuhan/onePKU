@@ -17,14 +17,12 @@ import {
   Button,
   Empty,
   Resource,
-  Search,
   AttachmentRow,
   type Login,
 } from "../components/ui";
 import { usePageParams } from "../lib/navigation";
 export default function Courses({ login }: { login: Login }) {
   const courses = useResource<Course[]>({ kind: "allCourses" });
-  const [search, setSearch] = useState("");
   const [params, navigate] = usePageParams("课程");
   const selected = params.get("course");
   if (selected) {
@@ -63,28 +61,22 @@ export default function Courses({ login }: { login: Login }) {
   }
   return (
     <>
-      <header className="page-heading">
-        <h1>课程</h1>
-        <Button onClick={() => void openOfficial("course")}>打开教学网</Button>
-      </header>
-      <div className="toolbar">
-        <Search value={search} onChange={setSearch} placeholder="搜索课程" />
-      </div>
       <Resource
         title="我的课程"
         q={courses}
         login={login}
         service="course"
         className="resource-plain"
-        heading={<span className="subtle">按学期查看</span>}
+        heading={<span />}
+        extra={
+          <Button onClick={() => void openOfficial("course")}>
+            打开教学网
+          </Button>
+        }
       >
         {(data) => {
           const grouped = new Map<string, Course[]>();
-          for (const course of data.filter((c) =>
-            c.name
-              .toLocaleLowerCase()
-              .includes(search.trim().toLocaleLowerCase()),
-          )) {
+          for (const course of data) {
             const term = course.semester?.trim() || "未标注学期";
             const group = grouped.get(term) ?? [];
             group.push(course);
@@ -103,11 +95,7 @@ export default function Courses({ login }: { login: Login }) {
                   key={term}
                   aria-label={term}
                 >
-                  <details
-                    className="semester-group"
-                    key={search.trim() ? `search-${term}` : term}
-                    open={!!search.trim() || termIndex === 0}
-                  >
+                  <details className="semester-group" open={termIndex === 0}>
                     <summary className="course-semester-heading">
                       <h3>
                         {term}
@@ -134,9 +122,7 @@ export default function Courses({ login }: { login: Login }) {
               ))}
             </div>
           ) : (
-            <Empty icon={<BookOpen />}>
-              {search ? "没有匹配的课程" : "暂无课程"}
-            </Empty>
+            <Empty icon={<BookOpen />}>暂无课程</Empty>
           );
         }}
       </Resource>
@@ -156,7 +142,6 @@ function CourseDetail({
   // 与安卓端一致：默认落在课程通知；只有深链带着回放参数时才直接进回放。
   const tab = params.get("tab") ?? (params.get("video") ? "videos" : "notices");
   const setTab = (value: string) => navigate({ tab: value, video: null });
-  const [search, setSearch] = useState("");
 
   return (
     <section className="course-detail">
@@ -210,10 +195,7 @@ function CourseDetail({
       {tab === "assignments" ? (
         <AssignmentWorkspace login={login} course={course.id} />
       ) : tab === "materials" ? (
-        <>
-          <Search value={search} onChange={setSearch} placeholder="搜索资料" />
-          <LocalMaterials course={course.id} search={search} login={login} />
-        </>
+        <LocalMaterials course={course.id} login={login} />
       ) : tab === "notices" ? (
         <CourseNotices course={course.id} login={login} />
       ) : tab === "grades" ? (

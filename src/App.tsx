@@ -13,7 +13,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   FileCheck2,
-  CalendarDays,
   Settings as SettingsIcon,
   Bell,
   CreditCard,
@@ -28,7 +27,6 @@ import { listen } from "@tauri-apps/api/event";
 import type { Login } from "./components/ui";
 import Auth from "./components/Auth";
 import Downloads from "./components/Downloads";
-import Today from "./pages/Today";
 import Courses from "./pages/Courses";
 import Assignments from "./pages/Assignments";
 import Grades from "./pages/Grades";
@@ -36,13 +34,11 @@ import Curriculum from "./pages/Curriculum";
 import { normalizeProfile, onboardingSeenKey } from "./lib/profile";
 import { CardPage, Rooms } from "./pages/Life";
 import Notices from "./pages/Notices";
-import SearchWorkspace from "./components/SearchWorkspace";
 const Calendar = lazy(() => import("./pages/Calendar"));
 import { useNotifications } from "./lib/notifications";
 import { readLocation } from "./lib/navigation";
 import Settings, { type Session } from "./pages/Settings";
 const pages = [
-  "今日",
   "课程",
   "作业",
   "通知",
@@ -57,7 +53,6 @@ const groups = [
   {
     label: "学习",
     items: [
-      { name: "今日", icon: CalendarDays },
       { name: "课程", icon: BookOpen },
       { name: "作业", icon: FileCheck2 },
       { name: "成绩", icon: BookOpenText },
@@ -103,10 +98,15 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
 function initialPage() {
   try {
     const raw = readLocation().page;
-    const p = raw === "成绩与考试" ? "成绩" : raw === "提醒" ? "今日" : raw;
-    return pages.includes(p) ? p : "今日";
+    const p =
+      raw === "成绩与考试"
+        ? "成绩"
+        : raw === "提醒" || raw === "今日"
+          ? "作业"
+          : raw;
+    return pages.includes(p) ? p : "作业";
   } catch {
-    return "今日";
+    return "作业";
   }
 }
 export default function App() {
@@ -221,21 +221,7 @@ export default function App() {
         跳转到主内容
       </a>
       <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark">未</span>
-          <strong>OnePKU</strong>
-        </div>
         <nav aria-label="主导航">
-          <SearchWorkspace
-            key={
-              sessions.data?.data?.find((s) => s.service === "course")
-                ?.generation ?? ""
-            }
-            generation={
-              sessions.data?.data?.find((s) => s.service === "course")
-                ?.generation ?? ""
-            }
-          />
           {groups.map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-group-label">{group.label}</div>
@@ -295,16 +281,14 @@ export default function App() {
           <Boundary
             key={(sessions.data?.data ?? []).map((s) => s.generation).join(":")}
           >
-            {page === "今日" ? (
-              <Today login={login} navigate={navigate} />
-            ) : page === "作业" ? (
+            {page === "作业" ? (
               <Assignments login={login} />
             ) : page === "课程" ? (
               <Courses login={login} />
             ) : page === "成绩" ? (
               <Grades login={login} />
             ) : page === "培养方案" ? (
-              <Curriculum login={login} navigate={navigate} />
+              <Curriculum login={login} />
             ) : page === "通知" ? (
               <Notices login={login} />
             ) : page === "校历" ? (
@@ -320,16 +304,10 @@ export default function App() {
               </Suspense>
             ) : page === "空闲教室" ? (
               <>
-                <header className="page-heading">
-                  <h1>空闲教室</h1>
-                </header>
                 <Rooms login={login} />
               </>
             ) : page === "校园卡" ? (
               <>
-                <header className="page-heading">
-                  <h1>校园卡</h1>
-                </header>
                 <CardPage login={login} />
               </>
             ) : (

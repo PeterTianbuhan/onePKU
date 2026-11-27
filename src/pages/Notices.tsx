@@ -15,7 +15,7 @@ import {
 } from "../lib/notifications";
 import { openOfficial, useResource } from "../lib/api";
 import { openBrowser } from "../lib/browser";
-import { Button, Empty, Modal, Search, type Login } from "../components/ui";
+import { Button, Empty, Modal, type Login } from "../components/ui";
 
 export function NoticeReader({
   item,
@@ -114,8 +114,6 @@ export default function Notices({ login }: { login: Login }) {
     options: string[];
   }>({ kind: "departments" });
   const [source, setSource] = useState("all");
-  const [search, setSearch] = useState("");
-  const [unreadOnly, setUnreadOnly] = useState(false);
   const [selected, setSelected] = useState<NewsItem>();
   const [manage, setManage] = useState(false);
   const [error, setError] = useState("");
@@ -128,16 +126,8 @@ export default function Notices({ login }: { login: Login }) {
       setSelected(undefined);
   }, [news.items, selected]);
   const items = useMemo(
-    () =>
-      news.items.filter(
-        (n) =>
-          (source === "all" || n.source === source) &&
-          (!unreadOnly || !news.isRead(n.key)) &&
-          `${n.title} ${n.department} ${n.location ?? ""} ${n.speaker ?? ""}`
-            .toLowerCase()
-            .includes(search.trim().toLowerCase()),
-      ),
-    [news.items, source, search, unreadOnly, news.isRead],
+    () => news.items.filter((n) => source === "all" || n.source === source),
+    [news.items, source],
   );
   useEffect(() => {
     if (source !== "all" && !news.enabled.includes(source)) setSource("all");
@@ -156,87 +146,49 @@ export default function Notices({ login }: { login: Login }) {
   }
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>通知</h1>
-        </div>
-        <div className="heading-actions">
-          <Button variant="quiet" onClick={() => setManage(true)}>
-            <SlidersHorizontal size={16} />
-            订阅来源
-          </Button>
-          <Button onClick={() => void news.refresh()} disabled={news.busy}>
-            <RefreshCw size={16} className={news.busy ? "spin" : ""} />
-            刷新
-          </Button>
-        </div>
-      </header>
-      <div className="news-filters">
-        <div className="news-tools">
-          <Search
-            value={search}
-            onChange={(value) => {
-              setSearch(value);
-              setSelected(undefined);
-            }}
-            placeholder="搜索已加载的通知"
-          />
-          <label className="check-label">
-            <input
-              type="checkbox"
-              checked={unreadOnly}
-              onChange={(e) => {
-                setUnreadOnly(e.target.checked);
-                setSelected(undefined);
-              }}
-            />
-            只看未读
-          </label>
-          <span className="news-count" aria-live="polite">
-            {items.length} 条 ·{" "}
-            {items.filter((n) => !news.isRead(n.key)).length} 条未读
-          </span>
-          <button
-            className="text-button"
-            disabled={!items.some((n) => !news.isRead(n.key))}
-            onClick={() => news.markRead(items.map((n) => n.key))}
-          >
-            <CheckCheck size={16} />
-            本页已读
-          </button>
-        </div>
-        <div className="tabs news-tabs" role="tablist" aria-label="通知来源">
-          <button
-            role="tab"
-            aria-selected={source === "all"}
-            className={source === "all" ? "active" : ""}
-            onClick={() => {
-              setSource("all");
-              setSelected(undefined);
-            }}
-          >
-            全部来源
-          </button>
+      <header className="page-tools news-bar">
+        <select
+          aria-label="通知来源"
+          value={source}
+          onChange={(e) => {
+            setSource(e.target.value);
+            setSelected(undefined);
+          }}
+        >
+          <option value="all">全部来源</option>
           {sources
             .filter((s) => news.enabled.includes(s.id))
             .map((s) => (
-              <button
-                key={s.id}
-                role="tab"
-                aria-selected={source === s.id}
-                className={source === s.id ? "active" : ""}
-                onClick={() => {
-                  setSource(s.id);
-                  setSelected(undefined);
-                }}
-              >
+              <option key={s.id} value={s.id}>
                 {s.id === "college"
                   ? college.data?.data?.effective || s.name
                   : s.name}
-              </button>
+              </option>
             ))}
-        </div>
-      </div>
+        </select>
+        <span className="grow" />
+        <Button
+          variant="quiet"
+          disabled={!items.some((n) => !news.isRead(n.key))}
+          onClick={() => news.markRead(items.map((n) => n.key))}
+        >
+          <CheckCheck size={16} />
+          全部已读
+        </Button>
+        <Button variant="quiet" onClick={() => setManage(true)}>
+          <SlidersHorizontal size={16} />
+          订阅来源
+        </Button>
+        <Button
+          variant="quiet"
+          aria-label="刷新"
+          title="刷新"
+          onClick={() => void news.refresh()}
+          disabled={news.busy}
+        >
+          <RefreshCw size={16} className={news.busy ? "spin" : ""} />
+        </Button>
+      </header>
       {news.issues.length > 0 && (
         <div className="feed-issues" role="status">
           {news.issues.map((i) => (
@@ -297,13 +249,7 @@ export default function Notices({ login }: { login: Login }) {
               <i />
             </div>
           ) : (
-            <Empty icon={<Inbox />}>
-              {search
-                ? "没有找到匹配的通知"
-                : unreadOnly
-                  ? "未读通知已看完"
-                  : "这个来源暂无已加载通知"}
-            </Empty>
+            <Empty icon={<Inbox />}>这个来源暂无已加载通知</Empty>
           )}
           {source !== "all" && news.hasMore(source) && (
             <div className="load-more">
@@ -318,11 +264,6 @@ export default function Notices({ login }: { login: Login }) {
                 加载更早通知
               </Button>
             </div>
-          )}
-          {source === "all" && (
-            <p className="footnote index-footnote">
-              汇集各来源最新通知；选择来源可继续查看。
-            </p>
           )}
         </section>
         {selected ? (

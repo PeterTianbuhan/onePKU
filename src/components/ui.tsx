@@ -17,7 +17,6 @@ import {
   Download,
   FileText,
   RefreshCw,
-  Search as SearchIcon,
   X,
 } from "lucide-react";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
@@ -273,37 +272,6 @@ export function Modal({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  );
-}
-export function Search({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (s: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="search">
-      <SearchIcon size={17} />
-      <input
-        type="search"
-        aria-label={placeholder}
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {value && (
-        <button
-          className="icon-button"
-          aria-label="清空搜索"
-          onClick={() => onChange("")}
-        >
-          <X size={15} />
-        </button>
-      )}
-    </div>
   );
 }
 export function Pager({

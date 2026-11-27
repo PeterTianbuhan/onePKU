@@ -64,7 +64,7 @@ function GradeSummary({
                   学分。
                 </p>
                 <p>
-                  W、IP、合格制等不计入，重修逐次计入。毕业论文、综合性考试依名称和类别排除；以学校成绩单为准。
+                  W、IP、合格制等不计入，重修逐次计入。毕业论文、综合性考试依名称和类别排除。
                 </p>
                 <Button
                   variant="quiet"
@@ -80,18 +80,19 @@ function GradeSummary({
               </div>
             </details>
           </div>
-          <strong>{gpa?.toFixed(2) ?? "—"}</strong>
-          <span>{official !== null ? "学校返回" : "按官方规则计算"}</span>
+          <strong title={official !== null ? "学校返回" : "按官方规则计算"}>
+            {gpa?.toFixed(2) ?? "—"}
+          </strong>
         </div>
         <div>
           <span>学分加权平均分</span>
-          <strong>{calculated.average?.toFixed(2) ?? "—"}</strong>
-          <span>本地计算</span>
+          <strong title="本地计算">
+            {calculated.average?.toFixed(2) ?? "—"}
+          </strong>
         </div>
         <div>
           <span>累计已获学分</span>
-          <strong>{data.total_credits || "—"}</strong>
-          <span>学校返回</span>
+          <strong title="学校返回">{data.total_credits || "—"}</strong>
         </div>
       </div>
     </>
@@ -119,32 +120,11 @@ export default function Grades({ login }: { login: Login }) {
     .reverse();
   return (
     <>
-      <header className="page-heading">
-        <h1>成绩</h1>
-        <Button onClick={() => void openOfficial("portal")}>
-          打开校内门户
-        </Button>
-      </header>
       <Resource
         title="课程成绩"
-        heading={
-          <div className="grade-tools">
-            <div className="tabs" role="tablist" aria-label="成绩口径">
-              {(["all", "major"] as GradeScope[]).map((item) => (
-                <button
-                  key={item}
-                  role="tab"
-                  aria-selected={scope === item}
-                  className={scope === item ? "active" : ""}
-                  onClick={() => {
-                    setScope(item);
-                    setEditing(item === "major");
-                  }}
-                >
-                  {gradeScopeLabels[item]}
-                </button>
-              ))}
-            </div>
+        heading={<span />}
+        extra={
+          <>
             {scope === "major" && (
               <Button
                 variant="quiet"
@@ -161,11 +141,26 @@ export default function Grades({ login }: { login: Login }) {
                 恢复自动口径
               </Button>
             )}
-          </div>
+            <label className="scope-toggle">
+              <input
+                type="checkbox"
+                checked={scope === "major"}
+                onChange={(e) => {
+                  setScope(e.target.checked ? "major" : "all");
+                  setEditing(e.target.checked);
+                }}
+              />
+              只算专业课
+            </label>
+            <Button onClick={() => void openOfficial("portal")}>
+              打开校内门户
+            </Button>
+          </>
         }
         q={scores}
         login={login}
         service="treehole"
+        className="resource-plain"
       >
         {(data) => (
           <>
