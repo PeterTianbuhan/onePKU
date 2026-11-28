@@ -776,6 +776,22 @@ select {
 .attachment-line > svg {
   color: var(--primary);
 }
+/* 回放的「看过」勾：没看的空心圈，看过的打勾并整行变淡。 */
+.watch-mark {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.watch-mark[aria-checked="true"] {
+  color: var(--success);
+}
+.video-list .watched .attachment-line > span {
+  color: var(--muted);
+}
 .download-status {
   font-size: 11px;
   color: var(--muted);

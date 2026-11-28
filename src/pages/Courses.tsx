@@ -5,7 +5,13 @@ import CourseNotices from "../components/CourseNotices";
 import LearningGrades from "../components/LearningGrades";
 import LocalMaterials from "../components/LocalMaterials";
 import CourseReviews from "../components/CourseReviews";
-import { ArrowLeft, BookOpen, ChevronRight, Play } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronRight,
+  Circle,
+  CircleCheck,
+} from "lucide-react";
 import {
   action,
   connectHaoxue,
@@ -21,6 +27,7 @@ import {
   type Login,
 } from "../components/ui";
 import { usePageParams } from "../lib/navigation";
+import { isWatched, pullWatched, setWatched } from "../lib/watched";
 export default function Courses({ login }: { login: Login }) {
   const courses = useResource<Course[]>({ kind: "allCourses" });
   const [params, navigate] = usePageParams("课程");
@@ -237,6 +244,17 @@ function Videos({ course, login }: { course: Course; login: Login }) {
     ambiguous,
   );
   const [pickError, setPickError] = useState("");
+  // 勾选存在本机，改完只需要让列表重画一次。
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void pullWatched().then(
+      (changed) => live && changed && redraw((n) => n + 1),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   function pick(candidate: Candidate) {
     setPickError("");
     void action({
@@ -380,26 +398,57 @@ function Videos({ course, login }: { course: Course; login: Login }) {
           {(videos) =>
             videos.length ? (
               <div className="video-list">
-                {videos.map((v) => (
-                  <AttachmentRow
-                    key={v.hash_id}
-                    file={{ name: replayLabel(v) }}
-                    icon={<Play size={18} />}
-                    request={{
-                      kind: "downloadVideo",
-                      course: v.courseId ?? course.id,
-                      video: v.hash_id,
-                    }}
-                    extra={
-                      <Button
-                        variant="primary"
-                        onClick={() => navigate({ video: v.hash_id })}
-                      >
-                        播放
-                      </Button>
-                    }
-                  />
-                ))}
+                {videos.map((v) => {
+                  const lesson = v.courseId ?? course.id;
+                  const watched = isWatched(lesson, v.hash_id);
+                  return (
+                    <div key={v.hash_id} className={watched ? "watched" : ""}>
+                      <AttachmentRow
+                        file={{ name: replayLabel(v) }}
+                        icon={
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={watched}
+                            aria-label={`${replayLabel(v)} 已看过`}
+                            title={
+                              watched ? "已看过，点一下取消" : "标为已看过"
+                            }
+                            className="watch-mark"
+                            onClick={() => {
+                              setWatched(
+                                lesson,
+                                v.hash_id,
+                                !watched,
+                                Boolean(v.courseId),
+                              );
+                              redraw((n) => n + 1);
+                            }}
+                          >
+                            {watched ? (
+                              <CircleCheck size={18} />
+                            ) : (
+                              <Circle size={18} />
+                            )}
+                          </button>
+                        }
+                        request={{
+                          kind: "downloadVideo",
+                          course: v.courseId ?? course.id,
+                          video: v.hash_id,
+                        }}
+                        extra={
+                          <Button
+                            variant={watched ? "" : "primary"}
+                            onClick={() => navigate({ video: v.hash_id })}
+                          >
+                            播放
+                          </Button>
+                        }
+                      />
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <Empty>

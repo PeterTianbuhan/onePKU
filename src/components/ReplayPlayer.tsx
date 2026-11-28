@@ -22,6 +22,7 @@ import {
   useSubtitleTrack,
 } from "./ReplaySubtitles";
 import { initialResume, useProgressSync } from "../lib/progressSync";
+import { setWatched } from "../lib/watched";
 
 export type Replay = {
   title: string;
@@ -477,6 +478,7 @@ export default function ReplayPlayer({
               const seconds =
                 element.current?.currentTime || playback?.duration || 0;
               noteProgress.current(seconds, { completed: true, flush: true });
+              setWatched(lesson, video.hash_id, true, false);
               position.current = 0;
               try {
                 localStorage.removeItem(storageKey);
