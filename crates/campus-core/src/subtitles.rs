@@ -51,9 +51,31 @@ struct Job {
     cancel: AtomicBool,
     active: AtomicBool,
 }
+struct Queued {
+    key: String,
+    job: Arc<Job>,
+    session: Arc<playback::Session>,
+    provider: Provider,
+    directory: PathBuf,
+    _claim: fs::File,
+}
+impl Queued {
+    fn finish(self, state: Value) {
+        *self.job.state.lock().unwrap() = state;
+        self.session.subtitle_active.store(false, Ordering::Relaxed);
+        self.job.active.store(false, Ordering::Relaxed);
+        let _ = fs::remove_dir_all(&self.directory);
+    }
+}
 #[derive(Default)]
 pub(crate) struct SubtitleStore {
     jobs: HashMap<String, Arc<Job>>,
+    /// One recognizer at a time. The front entry runs; the latest click goes to the
+    /// front, and the running lecture yields at its next chunk boundary.
+    queue: Vec<Queued>,
+    /// Owned by the worker until its current chunk ends, even after losing the front.
+    running: Option<String>,
+    runtime: Option<fs::File>,
 }
 fn root() -> Result<PathBuf> {
     Ok(directories::ProjectDirs::from("me", "petertian", "OnePKU")
@@ -406,7 +428,12 @@ fn read_document(path: &Path, signature: &str, duration: f64) -> Result<Option<D
     }
     Ok(Some(doc))
 }
-fn run_child(mut command: Command, job: &Job, generation: &str, log: &Path) -> Result<()> {
+fn run_child(
+    mut command: Command,
+    cancel: &AtomicBool,
+    generation: &str,
+    log: &Path,
+) -> Result<()> {
     platform::quiet_command(&mut command);
     let output = fs::OpenOptions::new()
         .create(true)
@@ -423,7 +450,7 @@ fn run_child(mut command: Command, job: &Job, generation: &str, log: &Path) -> R
         .map_err(|_| anyhow!("本机识别程序未能启动，请检查字幕运行环境"))?;
     let started = Instant::now();
     loop {
-        if job.cancel.load(Ordering::Relaxed)
+        if cancel.load(Ordering::Relaxed)
             || generation != fingerprint("course")
             || started.elapsed() > Duration::from_secs(4 * 3600)
         {
@@ -486,12 +513,14 @@ fn checkpoint_chunk(
     progress.completed = end;
     Ok(())
 }
+/// Returns `false` when another lecture took priority; progress stays in the partial file.
 fn generate(
     session: &Arc<playback::Session>,
     job: &Job,
     provider: &Provider,
     directory: &Path,
-) -> Result<()> {
+    preempted: impl Fn() -> bool,
+) -> Result<bool> {
     fs::create_dir_all(directory)?;
     platform::private_directory(directory)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -530,6 +559,9 @@ fn generate(
     while doc.progress.as_ref().unwrap().completed < total {
         if job.cancel.load(Ordering::Relaxed) || session.generation != fingerprint("course") {
             bail!("已停止生成，已完成的字幕已保存；可继续生成");
+        }
+        if preempted() {
+            return Ok(false);
         }
         let start = doc.progress.as_ref().unwrap().completed;
         let end = (start + CHUNK_SECONDS).min(total);
@@ -572,7 +604,12 @@ fn generate(
                 "pcm_s16le",
             ])
             .arg(&audio);
-        run_child(ffmpeg, job, &session.generation, &piece.join("audio.log"))?;
+        run_child(
+            ffmpeg,
+            &job.cancel,
+            &session.generation,
+            &piece.join("audio.log"),
+        )?;
         let output = piece.join("result.json");
         let request = piece.join("request.json");
         write_private(
@@ -592,7 +629,7 @@ fn generate(
         command.env("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin");
         run_child(
             command,
-            job,
+            &job.cancel,
             &session.generation,
             &piece.join("recognition.log"),
         )?;
@@ -626,7 +663,7 @@ fn generate(
     doc.progress = None;
     write_private(&document_path(session)?, &serde_json::to_vec(&doc)?)?;
     fs::remove_file(partial_path(session)?)?;
-    Ok(())
+    Ok(true)
 }
 #[cfg(test)]
 use crate::accounts::account_key;
@@ -755,57 +792,106 @@ impl Core {
     }
     pub(crate) fn subtitle_start(self: &Arc<Self>, id: &str) -> Result<Value> {
         let session = self.subtitle_session(id)?;
-        let p = provider()?;
-        if let Some(problem) = provider_problem(&p) {
-            bail!(problem);
-        }
-        let global_claim = disk_claim("recognition-runtime")?;
-        let video_claim = disk_claim(&session_key(&session))?;
+        let key = session_key(&session);
         let mut store = self.subtitles.lock().unwrap();
-        if store
-            .jobs
-            .values()
-            .any(|job| job.active.load(Ordering::Relaxed))
-        {
-            bail!("已有字幕正在生成，请完成或取消后再试");
+        if let Some(index) = store.queue.iter().position(|q| q.key == key) {
+            if store.queue[index].job.cancel.load(Ordering::Relaxed) {
+                bail!("正在停止这节的字幕生成，请稍后再试");
+            }
+            let entry = store.queue.remove(index);
+            store.queue.insert(0, entry);
+        } else {
+            let p = provider()?;
+            if let Some(problem) = provider_problem(&p) {
+                bail!(problem);
+            }
+            let claim = disk_claim(&key)?;
+            if store.runtime.is_none() {
+                store.runtime = Some(disk_claim("recognition-runtime")?);
+                let core = self.clone();
+                std::thread::spawn(move || core.subtitle_worker());
+            }
+            let job = Arc::new(Job {
+                state: Mutex::new(json!({"state":"queued","message":"排队中"})),
+                cancel: AtomicBool::new(false),
+                active: AtomicBool::new(true),
+            });
+            store.jobs.insert(key.clone(), job.clone());
+            session.subtitle_active.store(true, Ordering::Relaxed);
+            store.queue.insert(
+                0,
+                Queued {
+                    key,
+                    job,
+                    session,
+                    provider: p,
+                    directory: root()?
+                        .join("subtitle-jobs")
+                        .join(format!("{:032x}", rand::random::<u128>())),
+                    _claim: claim,
+                },
+            );
         }
-        let job = Arc::new(Job {
-            state: Mutex::new(json!({"state":"preparing","message":"正在准备音频"})),
-            cancel: AtomicBool::new(false),
-            active: AtomicBool::new(true),
-        });
-        store.jobs.insert(session_key(&session), job.clone());
-        session.subtitle_active.store(true, Ordering::Relaxed);
-        let directory = root()?
-            .join("subtitle-jobs")
-            .join(format!("{:032x}", rand::random::<u128>()));
-        std::thread::spawn(move || {
-            let _claims = (global_claim, video_claim);
-            let result = generate(&session, &job, &p, &directory);
-            *job.state.lock().unwrap() = match result {
-                Ok(()) => json!({"state":"ready","message":"字幕已保存"}),
-                Err(error) => {
-                    json!({"state":if job.cancel.load(Ordering::Relaxed){"cancelled"}else{"error"},"message":error.to_string()})
-                }
-            };
-            session.subtitle_active.store(false, Ordering::Relaxed);
-            job.active.store(false, Ordering::Relaxed);
-            let _ = fs::remove_dir_all(directory);
-        });
         drop(store);
         self.subtitle_status(id)
     }
+    fn subtitle_worker(&self) {
+        loop {
+            let (key, job, session, provider, directory) = {
+                let mut store = self.subtitles.lock().unwrap();
+                let Some(next) = store.queue.first() else {
+                    store.runtime = None;
+                    return;
+                };
+                let picked = (
+                    next.key.clone(),
+                    next.job.clone(),
+                    next.session.clone(),
+                    next.provider.clone(),
+                    next.directory.clone(),
+                );
+                store.running = Some(picked.0.clone());
+                picked
+            };
+            let result = generate(&session, &job, &provider, &directory, || {
+                self.subtitles.lock().unwrap().queue[0].key != key
+            });
+            let mut store = self.subtitles.lock().unwrap();
+            store.running = None;
+            if let Ok(false) = result {
+                let mut state = job.state.lock().unwrap();
+                let completed = state.get("completed").cloned();
+                *state = json!({"state":"queued","message":"排队中","completed":completed});
+                continue;
+            }
+            let index = store.queue.iter().position(|q| q.key == key).unwrap();
+            store.queue.remove(index).finish(match result {
+                Ok(_) => json!({"state":"ready","message":"字幕已保存"}),
+                Err(error) => {
+                    json!({"state":if job.cancel.load(Ordering::Relaxed){"cancelled"}else{"error"},"message":error.to_string()})
+                }
+            });
+        }
+    }
     pub(crate) fn subtitle_cancel(&self, id: &str) -> Result<Value> {
         let session = self.subtitle_session(id)?;
-        if let Some(job) = self
-            .subtitles
-            .lock()
-            .unwrap()
-            .jobs
-            .get(&session_key(&session))
-        {
+        let key = session_key(&session);
+        let mut store = self.subtitles.lock().unwrap();
+        if let Some(job) = store.jobs.get(&key) {
             job.cancel.store(true, Ordering::Relaxed);
         }
+        // The worker finishes the running entry itself; a waiting one has nothing to stop.
+        if let Some(index) = store
+            .queue
+            .iter()
+            .position(|q| q.key == key)
+            .filter(|_| store.running.as_ref() != Some(&key))
+        {
+            store.queue.remove(index).finish(
+                json!({"state":"cancelled","message":"已取消排队，已完成的字幕已保存；可继续生成"}),
+            );
+        }
+        drop(store);
         self.subtitle_status(id)
     }
     /// Called only with a path selected by the native file picker, never IPC path input.
@@ -1063,11 +1149,7 @@ mod tests {
     #[test]
     fn cancelling_a_running_adapter_terminates_it_promptly() {
         let directory = tempfile::tempdir().unwrap();
-        let job = Job {
-            state: Mutex::new(json!({})),
-            cancel: AtomicBool::new(true),
-            active: AtomicBool::new(true),
-        };
+        let cancel = AtomicBool::new(true);
         #[cfg(unix)]
         let mut command = {
             let mut command = Command::new("/bin/sleep");
@@ -1084,7 +1166,7 @@ mod tests {
         let start = Instant::now();
         assert!(run_child(
             command,
-            &job,
+            &cancel,
             &fingerprint("course"),
             &directory.path().join("test.log")
         )

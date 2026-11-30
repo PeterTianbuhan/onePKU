@@ -113,8 +113,10 @@ export function SubtitleControls({
   const [more, setMore] = useState(false);
   const { data, setData, error } = state;
   const [actionError, setActionError] = useState("");
+  const queued = data?.job.state === "queued";
   const active =
-    data?.job && ["preparing", "transcribing"].includes(data.job.state);
+    data?.job &&
+    ["queued", "preparing", "transcribing"].includes(data.job.state);
   const hasCues = Boolean(data?.document?.cues.length);
   const progress = data?.document?.progress;
   const partial = Boolean(progress && progress.completed < progress.total);
@@ -123,15 +125,19 @@ export function SubtitleControls({
     ? (data?.job.completed ?? progress?.completed ?? 0)
     : (progress?.completed ?? 0);
   const time = `${Math.floor(completed / 60)}:${String(Math.floor(completed % 60)).padStart(2, "0")}`;
-  const status = active
+  const status = queued
     ? completed > 0
-      ? `生成中 · ${time}`
-      : "正在生成…"
-    : partial
-      ? `已生成 ${time}`
-      : !data
-        ? "正在读取字幕…"
-        : "";
+      ? `排队中 · 已生成 ${time}`
+      : "排队中"
+    : active
+      ? completed > 0
+        ? `生成中 · ${time}`
+        : "正在生成…"
+      : partial
+        ? `已生成 ${time}`
+        : !data
+          ? "正在读取字幕…"
+          : "";
   const failure =
     actionError ||
     error ||
@@ -169,7 +175,13 @@ export function SubtitleControls({
         }}
       >
         <Captions size={18} />
-        {active ? "字幕生成中" : hasCues ? "字幕" : "添加字幕"}
+        {queued
+          ? "字幕排队中"
+          : active
+            ? "字幕生成中"
+            : hasCues
+              ? "字幕"
+              : "添加字幕"}
       </Button>
       {open && (
         <div className="subtitle-panel">
@@ -187,13 +199,18 @@ export function SubtitleControls({
             <span className="subtitle-progress" role="status">
               {status}
             </span>
+            {queued && (
+              <Button disabled={busy} onClick={() => void run("subtitleStart")}>
+                优先生成
+              </Button>
+            )}
             {active ? (
               <Button
                 variant="quiet"
                 disabled={busy}
                 onClick={() => void run("subtitleCancel")}
               >
-                停止生成
+                {queued ? "取消排队" : "停止生成"}
               </Button>
             ) : partial || !hasCues ? (
               <Button

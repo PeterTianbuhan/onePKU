@@ -57,6 +57,15 @@ export function playbackTime(seconds: number) {
   const s = String(value % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
+// 这一节还在生成或排队字幕时，后端不让清缓存；那就只关会话，缓存留给字幕用。
+async function closePlayback(id: string, clear: boolean) {
+  try {
+    await action({ kind: "playbackClose", id, clear });
+  } catch {
+    if (clear)
+      await action({ kind: "playbackClose", id, clear: false }).catch(() => {});
+  }
+}
 export default function ReplayPlayer({
   course,
   video,
@@ -210,7 +219,7 @@ export default function ReplayPlayer({
       .then(async (p) => {
         id = p.id;
         if (!live) {
-          await action({ kind: "playbackClose", id, clear: !p.status.offline });
+          await closePlayback(id, !p.status.offline);
           return;
         }
         setPlayback(p);
@@ -235,12 +244,7 @@ export default function ReplayPlayer({
       live = false;
       // 缓存播放只是这一节的临时缓冲：退出播放就清掉，不把磁盘占满。
       // 学校连接已经断了就留着已有分片，重连后还能接着用。
-      if (id)
-        void action({
-          kind: "playbackClose",
-          id,
-          clear: !statusRef.current?.offline,
-        }).catch(() => {});
+      if (id) void closePlayback(id, !statusRef.current?.offline);
     };
   }, [lesson, video.hash_id, retry]);
   // 观看进度按原站口径回写：暂停、关闭，以及每 60 秒一次心跳。
