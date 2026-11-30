@@ -10,6 +10,27 @@ case "$MODE" in run|--verify|--build-only|--install-only) ;; *) echo "usage: $0 
 APP_SOURCE="$ROOT_DIR/target/release/bundle/macos/OnePKU.app"
 APP_DEST="$HOME/Applications/OnePKU.app"
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+SIGNING_NAME="OnePKU Local Signing"
+
+# Ad-hoc signatures are pinned to each build's hash, so Keychain treated every
+# new build as a stranger and asked for the password again. A fixed self-signed
+# identity in the login keychain keeps the app's identity stable across builds.
+signing_identity() {
+  local hash
+  hash="$(security find-certificate -c "$SIGNING_NAME" -Z 2>/dev/null | awk '/SHA-1/{print $NF; exit}')"
+  if [[ -z "$hash" ]]; then
+    local dir pass
+    dir="$(mktemp -d)"
+    pass="$(openssl rand -hex 16)"
+    printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=%s\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' "$SIGNING_NAME" >"$dir/cfg"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout "$dir/key.pem" -out "$dir/cert.pem" -config "$dir/cfg" 2>/dev/null
+    openssl pkcs12 -export -legacy -inkey "$dir/key.pem" -in "$dir/cert.pem" -out "$dir/id.p12" -passout "pass:$pass" 2>/dev/null
+    security import "$dir/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P "$pass" -T /usr/bin/codesign >/dev/null
+    rm -rf "$dir"
+    hash="$(security find-certificate -c "$SIGNING_NAME" -Z | awk '/SHA-1/{print $NF; exit}')"
+  fi
+  echo "$hash"
+}
 
 if [[ "$MODE" != --install-only ]]; then
   [[ -d node_modules ]] || npm ci
@@ -26,7 +47,7 @@ out.write_text(json.dumps({
     'distribution': 'local',
 }, indent=2) + '\n')
 PY
-  codesign --force --deep --sign - "$APP_SOURCE"
+  codesign --force --deep --sign "$(signing_identity)" "$APP_SOURCE"
 fi
 codesign --verify --deep --strict "$APP_SOURCE"
 [[ "$MODE" == --build-only ]] && exit 0
