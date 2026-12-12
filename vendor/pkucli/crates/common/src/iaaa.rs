@@ -35,6 +35,16 @@ pub struct IaaaConfig {
 struct PublicKeyResp {
     success: bool,
     key: Option<String>,
+    version: Option<String>,
+}
+
+impl PublicKeyResp {
+    // 公钥和版本来自同一次响应，不能缓存或猜测版本。
+    fn append_version<'a>(&'a self, form: &mut Vec<(&'a str, &'a str)>) {
+        if let Some(version) = self.version.as_deref().filter(|v| !v.trim().is_empty()) {
+            form.push(("keyVersion", version));
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -49,6 +59,18 @@ struct LoginError {
     code: Option<String>,
     msg: Option<String>,
 }
+
+/// 上层据此停止同一账号的自动重试。与网络故障、单个服务换票失败分开。
+#[derive(Debug)]
+pub struct PasswordRejected;
+
+impl std::fmt::Display for PasswordRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("统一认证拒绝了登录")
+    }
+}
+
+impl std::error::Error for PasswordRejected {}
 
 /// 使用用户名和密码进行 IAAA 登录
 ///
@@ -77,16 +99,16 @@ pub async fn login_password(
     if !pk_resp.success {
         return Err(anyhow!("获取公钥失败"));
     }
-    let pem = pk_resp.key.ok_or_else(|| anyhow!("公钥为空"))?;
+    let pem = pk_resp.key.as_deref().ok_or_else(|| anyhow!("公钥为空"))?;
 
     // Step 2: RSA 加密密码
     println!("{} 加密密码...", "[2/3]".green());
-    let encrypted = encrypt_password(&pem, password)?;
+    let encrypted = encrypt_password(pem, password)?;
 
     // Step 3: 提交登录
     println!("{} 提交登录...", "[3/3]".green());
     let login_url = format!("{IAAA_BASE}/oauthlogin.do");
-    let form = [
+    let mut form = vec![
         ("appid", config.app_id.as_str()),
         ("userName", username),
         ("password", encrypted.as_str()),
@@ -96,7 +118,8 @@ pub async fn login_password(
         ("redirUrl", config.redirect_url.as_str()),
     ];
 
-    let resp: LoginResp = client
+    pk_resp.append_version(&mut form);
+    let response = client
         .post(&login_url)
         .header("x-requested-with", "XMLHttpRequest")
         .header("referer", format!("{IAAA_BASE}/oauth.jsp"))
@@ -104,7 +127,13 @@ pub async fn login_password(
         .form(&form)
         .send()
         .await
-        .context("登录请求失败")?
+        .context("登录请求失败")?;
+    if matches!(response.status().as_u16(), 401 | 403 | 429) {
+        return Err(PasswordRejected.into());
+    }
+    let resp: LoginResp = response
+        .error_for_status()
+        .context("登录服务暂时不可用")?
         .json()
         .await
         .context("解析登录响应失败")?;
@@ -113,15 +142,7 @@ pub async fn login_password(
         let token = resp.token.ok_or_else(|| anyhow!("登录成功但 token 为空"))?;
         Ok(IaaaToken { token })
     } else {
-        let err = resp.errors.unwrap_or(LoginError {
-            code: None,
-            msg: None,
-        });
-        Err(anyhow!(
-            "IAAA 登录失败: code={}, msg={}",
-            err.code.unwrap_or_default(),
-            err.msg.unwrap_or_else(|| "未知错误".to_string())
-        ))
+        Err(PasswordRejected.into())
     }
 }
 
@@ -266,4 +287,36 @@ fn encrypt_password(pem: &str, password: &str) -> Result<String> {
 
 fn urlencoding(s: &str) -> String {
     s.replace(' ', "%20")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_version_comes_from_the_current_key_response() {
+        for (json, expected) in [
+            (
+                r#"{"success":true,"key":"test","version":"0002+A"}"#,
+                Some("0002+A"),
+            ),
+            (
+                r#"{"success":true,"key":"test","version":"other"}"#,
+                Some("other"),
+            ),
+            (r#"{"success":true,"key":"test"}"#, None),
+            (r#"{"success":true,"key":"test","version":""}"#, None),
+        ] {
+            let key: PublicKeyResp = serde_json::from_str(json).unwrap();
+            let mut form = vec![];
+            key.append_version(&mut form);
+            assert_eq!(
+                form,
+                expected
+                    .map(|v| ("keyVersion", v))
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
 }

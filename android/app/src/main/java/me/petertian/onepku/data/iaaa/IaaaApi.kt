@@ -27,7 +27,15 @@ class IaaaApi @Inject constructor(private val httpFactory: HttpFactory) {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    private data class PublicKeyResp(val success: Boolean = false, val key: String? = null)
+    internal data class PublicKeyResp(
+        val success: Boolean = false,
+        val key: String? = null,
+        val version: String? = null,
+    ) {
+        fun appendVersion(form: FormBody.Builder) {
+            if (!version.isNullOrBlank()) form.add("keyVersion", version)
+        }
+    }
 
     @Serializable
     private data class LoginResp(val success: Boolean? = null, val token: String? = null)
@@ -60,7 +68,7 @@ class IaaaApi @Inject constructor(private val httpFactory: HttpFactory) {
             if (!resp.isSuccessful) throw IaaaException("获取公钥失败: HTTP ${resp.code}")
             json.decodeFromString(PublicKeyResp.serializer(), resp.requireBody().string())
         }
-        val pem = pkResp.key ?: throw IaaaException("获取公钥失败")
+        val pem = pkResp.key?.takeIf { pkResp.success } ?: throw IaaaException("获取公钥失败")
 
         // 2. RSA PKCS#1 v1.5 加密密码
         val encrypted = encryptPassword(pem, password)
@@ -74,6 +82,7 @@ class IaaaApi @Inject constructor(private val httpFactory: HttpFactory) {
             .add("smsCode", "")
             .add("otpCode", otpCode ?: "")
             .add("redirUrl", redirectUrl)
+            .apply { pkResp.appendVersion(this) }
             .build()
         val loginResp = client.newCall(
             Request.Builder()

@@ -365,7 +365,7 @@ pub struct Core {
     keep_alive: std::sync::atomic::AtomicBool,
     auth: Mutex<HashMap<String, auth::Attempt>>,
     relogin: Mutex<auth::ReloginState>,
-    relogin_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    password_login: tokio::sync::Mutex<()>,
     files: Mutex<HashMap<String, downloads::FileRef>>,
     jobs: Mutex<HashMap<String, downloads::Job>>,
     download_queue: Mutex<Option<std::sync::mpsc::SyncSender<downloads::Task>>>,
@@ -468,6 +468,12 @@ fn wipe_verified_content(out: &mut Envelope) -> bool {
     wipe
 }
 fn problem(e: anyhow::Error) -> Problem {
+    if e.is::<pkuinfo_common::iaaa::PasswordRejected>() {
+        return Problem {
+            code: "loginRejected".into(),
+            message: auth::PAUSED_MESSAGE.into(),
+        };
+    }
     let s = format!("{e:#}");
     if let Some(message) = s.strip_prefix("LOCAL_MATERIAL:") {
         return Problem {
@@ -642,7 +648,12 @@ impl Core {
                 if relogin_failed && old.error.as_ref().is_some_and(|e| e.code == "auth") {
                     old.error = Some(Problem {
                         code: "auth".into(),
-                        message: auth::logged_out_prompt(auth::stored_otp_present()).into(),
+                        message: if self.password_paused() {
+                            auth::PAUSED_MESSAGE
+                        } else {
+                            auth::logged_out_prompt(auth::stored_otp_present())
+                        }
+                        .into(),
                     });
                 }
                 old

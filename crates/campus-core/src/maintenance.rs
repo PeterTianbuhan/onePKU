@@ -38,6 +38,7 @@ fn pref_path() -> Result<std::path::PathBuf> {
 impl Core {
     pub fn new() -> Arc<Self> {
         let core = Arc::new(Self::default());
+        core.relogin.lock().unwrap().password_paused = password_paused();
         core.restore_cache();
         core.recover_writes();
         // 旧版本清缓存留下的空目录与 `.cleared` 标记，启动时收一次。
@@ -280,8 +281,17 @@ pub(crate) fn read_preferences() -> serde_json::Map<String, Value> {
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default()
 }
+pub(crate) fn password_paused() -> bool {
+    read_preferences()
+        .get("passwordPaused")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// 读改写整个 preferences.json，原子替换，其他键保持不变。
 pub(crate) fn write_preference(key: &str, value: Value) -> Result<()> {
+    static WRITER: Mutex<()> = Mutex::new(());
+    let _guard = WRITER.lock().unwrap();
     let path = pref_path()?;
     std::fs::create_dir_all(path.parent().unwrap())?;
     let mut prefs = read_preferences();

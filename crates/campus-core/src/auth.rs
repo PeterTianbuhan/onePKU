@@ -1,6 +1,11 @@
 use super::*;
 use anyhow::Context;
 use base64::Engine;
+use pkuinfo_common::iaaa::PasswordRejected;
+
+pub(crate) const PAUSED_MESSAGE: &str =
+    "统一认证拒绝了登录，已暂停自动登录。请核对账号和手机令牌，确认账号可用后手动登录。";
+
 /// 每个服务向学校换票时用的应用标识与回调地址；树洞还要带设备号。
 fn iaaa_config_for(service: &str, device: &str) -> pkuinfo_common::iaaa::IaaaConfig {
     match service {
@@ -65,6 +70,7 @@ impl Core {
         otp_secret: Option<&str>,
         remember: bool,
     ) -> Result<Value> {
+        let _guard = self.password_login.lock().await;
         // 留空的账号或密码各自回落到钥匙串；新填的值只在登录成功后才写回去。
         let (username, password) = resolve_login_identity(username, password)?;
         let saved_otp = stored_otp_secret();
@@ -81,7 +87,22 @@ impl Core {
                 .login_with_password(service, &username, &password, otp_code.as_deref())
                 .await
             {
-                Ok(()) => done.push(service.clone()),
+                Ok(()) => {
+                    self.set_password_paused(false);
+                    done.push(service.clone());
+                }
+                Err(error) if error.is::<PasswordRejected>() => {
+                    self.set_password_paused(true);
+                    if done.is_empty() {
+                        return Err(error);
+                    }
+                    failed.push(json!({
+                        "service": service,
+                        "code": "loginRejected",
+                        "message": PAUSED_MESSAGE,
+                    }));
+                    break;
+                }
                 Err(error) => {
                     let p = problem(error);
                     failed.push(json!({
@@ -148,44 +169,58 @@ impl Core {
         )
         .await
     }
-    /// 同一个服务同时只跑一次自动重登。失败之后停掉，直到用户手动登录成功。
+    pub(crate) fn password_paused(&self) -> bool {
+        self.relogin.lock().unwrap().password_paused
+    }
+
+    fn set_password_paused(&self, paused: bool) {
+        let mut state = self.relogin.lock().unwrap();
+        if state.password_paused != paused {
+            state.password_paused = paused;
+            // 即使磁盘暂时不可写，当前进程也要停止自动登录。
+            let _ = super::maintenance::write_preference("passwordPaused", json!(paused));
+        }
+    }
+
+    /// 各服务共用账号。只有登录需要排队，正常读取仍然能并发。
     pub(crate) async fn relogin_once(&self, service: &str) -> bool {
+        self.try_relogin(service, self.relogin(service)).await
+    }
+
+    async fn try_relogin(
+        &self,
+        service: &str,
+        login: impl std::future::Future<Output = Result<()>>,
+    ) -> bool {
         let seen = {
             let state = self.relogin.lock().unwrap();
-            if state.stopped.contains(service) {
+            if state.password_paused || state.stopped.contains(service) {
                 return false;
             }
             state.epoch.get(service).copied().unwrap_or(0)
         };
-        let lock = {
-            let mut locks = self.relogin_locks.lock().unwrap();
-            locks
-                .entry(service.to_string())
-                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
-                .clone()
-        };
-        let _guard = lock.lock().await;
+        let _guard = self.password_login.lock().await;
         {
             let state = self.relogin.lock().unwrap();
-            if state.stopped.contains(service) {
+            if state.password_paused || state.stopped.contains(service) {
                 return false;
             }
             if state.epoch.get(service).copied().unwrap_or(0) != seen {
                 return true;
             }
         }
-        match tokio::time::timeout(Duration::from_secs(65), self.relogin(service)).await {
+        match tokio::time::timeout(Duration::from_secs(65), login).await {
             Ok(Ok(())) => {
                 let mut state = self.relogin.lock().unwrap();
                 *state.epoch.entry(service.to_string()).or_insert(0) += 1;
                 true
             }
+            Ok(Err(error)) if error.is::<PasswordRejected>() => {
+                self.set_password_paused(true);
+                false
+            }
             _ => {
-                self.relogin
-                    .lock()
-                    .unwrap()
-                    .stopped
-                    .insert(service.to_string());
+                self.stop_relogin(service);
                 false
             }
         }
@@ -510,6 +545,7 @@ pub(crate) fn logged_out_prompt(otp_saved: bool) -> &'static str {
 
 #[derive(Default)]
 pub(crate) struct ReloginState {
+    pub(crate) password_paused: bool,
     pub(crate) stopped: std::collections::HashSet<String>,
     pub(crate) epoch: std::collections::HashMap<String, u64>,
 }
@@ -618,6 +654,24 @@ mod tests {
             "081804"
         );
     }
+    #[tokio::test]
+    async fn rejection_halts_other_services_across_restart() {
+        let core = Core::default();
+        let first = core.try_relogin("course", async {
+            tokio::task::yield_now().await;
+            Err(PasswordRejected.into())
+        });
+        let other = core.try_relogin("portal", async { panic!("must not submit twice") });
+        assert_eq!(tokio::join!(biased; first, other), (false, false));
+        assert!(crate::maintenance::password_paused());
+        core.set_password_paused(false);
+        assert!(!crate::maintenance::password_paused());
+        assert!(!core.try_relogin("portal", async { bail!("offline") }).await);
+        assert!(!core.password_paused());
+        assert!(core.try_relogin("course", async { Ok(()) }).await);
+        assert_eq!(problem(PasswordRejected.into()).code, "loginRejected");
+    }
+
     #[test]
     fn failed_relogin_stops_until_manual_login() {
         let mut state = ReloginState::default();
