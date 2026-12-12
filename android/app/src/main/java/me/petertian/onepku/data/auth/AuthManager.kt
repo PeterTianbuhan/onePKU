@@ -39,6 +39,12 @@ class AuthManager @Inject constructor(
     private val portal: PortalApi,
 ) {
     private val sessionRefresh = SessionRefresh()
+    private val loginGuard = LoginGuard(
+        paused = { sessionStore.autoLoginPaused },
+        setPaused = { sessionStore.autoLoginPaused = it },
+    )
+
+    fun autoLoginPaused(): Boolean = sessionStore.autoLoginPaused
     private val renewScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val renewStarted = AtomicBoolean(false)
 
@@ -101,9 +107,10 @@ class AuthManager @Inject constructor(
     fun renewStaleSessions() {
         if (!renewStarted.compareAndSet(false, true)) return
         renewScope.launch {
-            if (!hasCredentials()) return@launch
+            if (!hasCredentials() || autoLoginPaused()) return@launch
             val now = System.currentTimeMillis() / 1000
             for (service in Service.entries) {
+                if (autoLoginPaused()) break
                 val session = sessionStore.session(service) ?: continue
                 if (!sessionNeedsRenew(session.expiresAt, now)) continue
                 runCatching {
@@ -119,41 +126,46 @@ class AuthManager @Inject constructor(
         }
     }
 
-    suspend fun login(service: Service, username: String, password: String, otpCode: String? = null) {
-        openSession(service, username, password, otpCode, wipeOnFailure = true)
+    suspend fun login(
+        service: Service,
+        username: String,
+        password: String,
+        otpCode: String?,
+        secret: String?,
+    ) = loginGuard.run(manual = true) {
+        val sameAccount = sessionStore.username() == username
+        val code = when {
+            otpCode != null -> otpCode
+            secret != null -> Totp.current(secret)
+            sameAccount -> currentOtp()
+            else -> null
+        }
+        openSession(service, username, password, code)
+        // 手动登录成功之后才替换凭据。输错密码不影响原来的会话。
+        if (secret != null || !sameAccount) sessionStore.saveOtpSecret(secret)
+        sessionStore.saveCredentials(Credentials(username, password))
+        sessionRefresh.clearAll()
     }
 
-    /**
-     * 用已存密码和当前口令重登。无密码时抛 SessionExpiredException。不把密钥写进异常。
-     * 失败时留下原来的会话：网络抖一下不该把还能用的登录清掉。
-     */
-    suspend fun relogin(service: Service) {
-        val cred = sessionStore.credentials()
-            ?: throw SessionExpiredException("请先登录")
-        openSession(service, cred.username, cred.password, null, wipeOnFailure = false)
+    /** 设置中的手动重连可解除暂停。后台续期不能改写密码，也不能解除暂停。 */
+    suspend fun relogin(service: Service, manual: Boolean) = loginGuard.run(manual) {
+        val cred = sessionStore.credentials() ?: throw SessionExpiredException("请先登录")
+        openSession(service, cred.username, cred.password, currentOtp())
+        if (manual) sessionRefresh.clearAll()
     }
 
     private suspend fun openSession(
         service: Service,
         username: String,
         password: String,
-        otpCode: String?,
-        wipeOnFailure: Boolean,
+        code: String?,
     ) {
-        sessionStore.saveCredentials(Credentials(username, password))
-        val code = otpCode?.trim()?.takeIf { it.isNotEmpty() } ?: currentOtp()
-        try {
-            when (service) {
-                Service.COURSE -> loginCourse(username, password, code)
-                Service.TREEHOLE -> loginTreehole(username, password, code)
-                Service.CARD -> loginCard(username, password, code)
-                Service.PORTAL -> loginPortal(username, password, code)
-                Service.HAOXUE -> loginHaoxue(username, password, code)
-            }
-            sessionRefresh.clear(service.key)
-        } catch (e: Exception) {
-            if (wipeOnFailure) sessionStore.clear(service)
-            throw e
+        when (service) {
+            Service.COURSE -> loginCourse(username, password, code)
+            Service.TREEHOLE -> loginTreehole(username, password, code)
+            Service.CARD -> loginCard(username, password, code)
+            Service.PORTAL -> loginPortal(username, password, code)
+            Service.HAOXUE -> loginHaoxue(username, password, code)
         }
     }
 
@@ -163,7 +175,7 @@ class AuthManager @Inject constructor(
      */
     suspend fun <T> withRefresh(service: Service, block: suspend () -> T): T {
         if (!hasCredentials()) return block()
-        return sessionRefresh.run(service.key, { relogin(service) }, block)
+        return sessionRefresh.run(service.key, { relogin(service, manual = false) }, block)
     }
 
     private fun currentOtp(): String? {

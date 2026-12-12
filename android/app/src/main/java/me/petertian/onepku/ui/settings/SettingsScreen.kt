@@ -73,6 +73,7 @@ data class SettingsUiState(
     val autoUsername: String = "",
     val passwordSaved: Boolean = false,
     val secretSaved: Boolean = false,
+    val autoLoginPaused: Boolean = false,
 )
 
 @HiltViewModel
@@ -98,6 +99,7 @@ class SettingsViewModel @Inject constructor(
                 autoUsername = auth.storedUsername().orEmpty(),
                 passwordSaved = auth.hasCredentials(),
                 secretSaved = auth.otpSaved(),
+                autoLoginPaused = auth.autoLoginPaused(),
             )
         }
     }
@@ -111,7 +113,12 @@ class SettingsViewModel @Inject constructor(
             return false
         }
         reload()
-        _ui.update { it.copy(message = "已保存。会话过期时会用当前口令自动登录") }
+        val message = if (auth.autoLoginPaused()) {
+            "已保存。自动登录已暂停，确认账号可用后请手动重连一项服务。"
+        } else {
+            "已保存。会话过期时会用当前口令自动登录"
+        }
+        _ui.update { it.copy(message = message) }
         return true
     }
 
@@ -142,7 +149,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             _ui.update { it.copy(busy = true, message = null) }
             try {
-                auth.relogin(service)
+                auth.relogin(service, manual = true)
                 _ui.update { it.copy(message = "${service.displayName}已重新连接") }
             } catch (e: Exception) {
                 _ui.update { it.copy(message = "${service.displayName}重连失败:${e.message}") }
@@ -405,6 +412,14 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
+            }
+            if (ui.autoLoginPaused) {
+                item {
+                    Text(
+                        "统一认证曾拒绝登录，自动登录已暂停。核对账号和手机令牌后，手动重连一项服务即可恢复。",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
             item(key = "auto-login") {
                 AutoLoginCard(

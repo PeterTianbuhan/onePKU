@@ -50,6 +50,11 @@ class SessionStore @Inject constructor(@ApplicationContext context: Context) {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
+    // 只有一个本机登录身份。进程被回收后也不能拿同一套凭据接着试。
+    var autoLoginPaused: Boolean
+        get() = prefs.getBoolean(KEY_PAUSED, false)
+        set(value) { prefs.edit().putBoolean(KEY_PAUSED, value).apply() }
+
     fun saveCredentials(c: Credentials) {
         prefs.edit().putString(KEY_USERNAME, c.username).putString(KEY_PASSWORD, c.password).apply()
     }
@@ -112,6 +117,7 @@ class SessionStore @Inject constructor(@ApplicationContext context: Context) {
 
     private companion object {
         const val KEY_USERNAME = "cred_username"
+        const val KEY_PAUSED = "auto_login_paused"
         const val KEY_PASSWORD = "cred_password"
         const val KEY_OTP = "cred_otp_secret"
     }

@@ -17,6 +17,10 @@ import javax.inject.Inject
 
 class IaaaException(message: String) : Exception(message)
 
+class IaaaRejectedException : Exception(
+    "统一认证拒绝了登录，已暂停自动登录。请核对账号和手机令牌，确认账号可用后手动登录或在设置里重连。",
+)
+
 /** PKU IAAA 统一身份认证(密码登录,RSA 加密)。 */
 class IaaaApi @Inject constructor(private val httpFactory: HttpFactory) {
 
@@ -26,10 +30,7 @@ class IaaaApi @Inject constructor(private val httpFactory: HttpFactory) {
     private data class PublicKeyResp(val success: Boolean = false, val key: String? = null)
 
     @Serializable
-    private data class LoginError(val code: String? = null, val msg: String? = null)
-
-    @Serializable
-    private data class LoginResp(val success: Boolean = false, val token: String? = null, val errors: LoginError? = null)
+    private data class LoginResp(val success: Boolean? = null, val token: String? = null)
 
     /**
      * @return iaaa_token
@@ -82,16 +83,16 @@ class IaaaApi @Inject constructor(private val httpFactory: HttpFactory) {
                 .post(form)
                 .build()
         ).execute().use { resp ->
+            if (resp.code == 401 || resp.code == 403 || resp.code == 429) throw IaaaRejectedException()
             if (!resp.isSuccessful) throw IaaaException("登录请求失败: HTTP ${resp.code}")
             json.decodeFromString(LoginResp.serializer(), resp.requireBody().string())
         }
 
-        if (loginResp.success && loginResp.token != null) {
-            loginResp.token
-        } else {
-            val err = loginResp.errors
-            throw IaaaException("登录失败: ${err?.msg ?: "未知错误"}${err?.code?.let { " ($it)" } ?: ""}")
+        if (loginResp.success == false) throw IaaaRejectedException()
+        if (loginResp.success != true || loginResp.token.isNullOrBlank()) {
+            throw IaaaException("统一认证响应不完整")
         }
+        loginResp.token
     }
 
     private fun encryptPassword(pem: String, password: String): String {

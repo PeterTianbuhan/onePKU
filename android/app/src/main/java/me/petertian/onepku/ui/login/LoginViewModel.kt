@@ -11,6 +11,8 @@ import kotlinx.coroutines.launch
 import me.petertian.onepku.core.session.Service
 import me.petertian.onepku.data.auth.AuthManager
 import me.petertian.onepku.data.auth.Totp
+import me.petertian.onepku.data.iaaa.IaaaRejectedException
+import kotlin.coroutines.cancellation.CancellationException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -33,31 +35,27 @@ class LoginViewModel @Inject constructor(
         val state = _ui.value
         if (state.loggingIn) return
         val typed = state.otp.trim()
-        val code = when {
-            typed.isEmpty() -> null
-            typed.length in 6..8 && typed.all { it.isDigit() } -> typed
-            Totp.parseSecret(typed) != null -> {
-                val error = auth.saveAutoLogin(state.username, state.password, typed)
-                if (error != null) {
-                    _ui.update { it.copy(results = listOf(ServiceLoginResult(Service.COURSE, false, error))) }
-                    return
-                }
-                null
+        val code = typed.takeIf { it.length in 6..8 && it.all(Char::isDigit) }
+        val secret = if (code == null && typed.isNotEmpty()) Totp.parseSecret(typed) else null
+        if (typed.isNotEmpty() && code == null && secret == null) {
+            _ui.update {
+                it.copy(results = listOf(ServiceLoginResult(Service.COURSE, false, "请核对动态口令，密钥可在设置里填写")))
             }
-            else -> {
-                _ui.update {
-                    it.copy(results = listOf(ServiceLoginResult(Service.COURSE, false, "动态口令是 6 位数字，密钥请填在设置里")))
-                }
-                return
-            }
+            return
         }
-        _ui.update { it.copy(loggingIn = true, results = emptyList(), otp = if (code == null) "" else it.otp) }
+        _ui.update { it.copy(loggingIn = true, results = emptyList(), otp = "") }
         viewModelScope.launch {
             val results = mutableListOf<ServiceLoginResult>()
             for (service in Service.entries) {
                 val result = try {
-                    auth.login(service, state.username, state.password, code)
+                    auth.login(service, state.username, state.password, code, secret)
                     ServiceLoginResult(service, true, null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IaaaRejectedException) {
+                    results.add(ServiceLoginResult(service, false, e.message))
+                    _ui.update { it.copy(results = results.toList()) }
+                    break
                 } catch (e: Exception) {
                     ServiceLoginResult(service, false, e.message ?: "登录失败")
                 }
