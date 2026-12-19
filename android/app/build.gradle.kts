@@ -60,8 +60,8 @@ android {
         applicationId = "me.petertian.onepku"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.4.2"
+        versionCode = System.getenv("ONEPKU_ANDROID_BUILD")?.toIntOrNull() ?: 8
+        versionName = "0.4.3"
         buildConfigField("String", "PROGRESS_SYNC_URL", progressConfigField("onepku.progress.url"))
         buildConfigField("String", "PROGRESS_SYNC_TOKEN", progressConfigField("onepku.progress.token"))
     }

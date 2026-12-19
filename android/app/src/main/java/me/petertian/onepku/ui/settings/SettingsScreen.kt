@@ -50,7 +50,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import me.petertian.onepku.BuildConfig
 import me.petertian.onepku.core.session.Service
 import me.petertian.onepku.data.auth.AuthManager
 import me.petertian.onepku.data.auth.Totp
@@ -541,18 +540,7 @@ fun SettingsScreen(nav: NavHostController, vm: SettingsViewModel = hiltViewModel
                     modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
                 )
             }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("OnePKU Android", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "版本 ${BuildConfig.VERSION_NAME}\n数据仅保存在本机;学校数据归北京大学及各原站所有",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+            item { UpdateCard() }
         }
     }
 }

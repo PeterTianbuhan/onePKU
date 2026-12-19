@@ -1,6 +1,6 @@
 # OnePKU Android
 
-北大校园服务的 Android 客户端，与桌面版同仓库、同数据的独立实现（不是桌面版打包）。Kotlin + Jetpack Compose（Material 3）、MVVM（ViewModel + StateFlow）、Hilt 依赖注入，最低 Android 8.0（API 26）。版本号独立于桌面版计数：当前 Android v0.4.2，桌面版是 v0.12.3，两者互不对应；逐版改动见仓库根 [CHANGELOG.md](../CHANGELOG.md) 的「Android 版」一节。
+北大校园服务的 Android 客户端，与桌面版同仓库、同数据的独立实现（不是桌面版打包）。Kotlin + Jetpack Compose（Material 3）、MVVM（ViewModel + StateFlow）、Hilt 依赖注入，最低 Android 8.0（API 26）。手机与桌面版分别计版本号，详见[更新记录](../CHANGELOG.md)。
 
 ## 功能
 
@@ -42,15 +42,17 @@ cd android
 
 单元测试：`./gradlew testDebugUnitTest`，覆盖培养方案完成度引擎、作业页的 HTML 解析，以及回放的签名、登录令牌提取与播放列表解析。
 
-## 从 GitHub 下载 APK
+## 安装与更新
 
-`android/` 目录有改动就会触发构建：推 `Android` 或 `main` 分支、以及任何改到 `android/` 的 PR，GitHub Actions（`.github/workflows/android.yml`）都会构建并在运行产物（Artifacts）中提供 `onepku-android-v<版本>.apk`，版本号取自 `app/build.gradle.kts` 的 `versionName`。发布 Release 时同名 APK 会附加到 Release 页面——注意 Release 标签走的是桌面版版本号，APK 文件名仍按 Android 自己的 `versionName`。CI 构建没有同步令牌；要预填地址和令牌，在本机 `local.properties` 写好再自己打包，或装上之后在设置里填。
+从 [GitHub Releases](https://github.com/PeterTianbuhan/onePKU/releases) 下载 APK。0.4.3 起，在「我的 → 设置 → 关于」点「检查更新」，可以分别看到可用的正式版和每日构建。下载后点「安装更新」，由 Android 确认安装。首次安装可能需要在系统中允许 OnePKU 安装应用，返回后再点一次「安装更新」。不要为解决签名冲突卸载原应用。
+
+发布标签使用桌面版本号。Android 工作流从打包结果读取版本名和构建号，将文件命名为 `onepku-android-v<版本>-b<构建号>.apk`。即使版本名相同，后续构建也可以覆盖较早的安装。常规推送只上传 Actions 构建产物，发布时才附加到 Release。
 
 ## 隐私
 
 - 账号密码只用于登录学校服务，保存在本机 EncryptedSharedPreferences（AES256-GCM，密钥由 Android Keystore 托管）。
 - 各服务会话 Cookie 存于应用私有目录；退出登录即全部清除。
-- 不接入任何第三方统计或广告 SDK。网络请求发往学校域名；只有设置了观看进度同步时，才会把课次标识和播放位置发到那个地址。
+- 不接入任何第三方统计或广告 SDK。检查更新和下载会连接 GitHub，使用独立的网络客户端。配置了观看进度同步后，应用会把课次标识和播放位置发到指定地址。
 
 ## 协议来源
 

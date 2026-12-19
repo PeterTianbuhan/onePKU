@@ -52,22 +52,27 @@ jobs:
       - name: Build APK
         env:
           ONEPKU_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          export ONEPKU_ANDROID_BUILD=$((1000 + GITHUB_RUN_NUMBER))
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace
 
-      - name: Read versionName
+      - name: Verify release signing configuration
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          HAS_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD != '' }}
+        run: |
+          test -s "$ONEPKU_KEYSTORE" && test "$HAS_PASSWORD" = true || {
+            echo "::error::A Release requires the persistent Android signing key and password."
+            exit 1
+          }
+
+      - name: Read packaged Android version
         id: version
         run: |
-          v=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
-          if [ -z "$v" ]; then
-            echo "没能从 app/build.gradle.kts 读出 versionName" >&2
-            exit 1
-          fi
-          # fork 的 PR 里这个值由提交方控制,挡掉路径分隔符与 shell 元字符,只留版本号常用字符。
-          case "$v" in
-            *[!A-Za-z0-9._-]*) echo "versionName 含非法字符: $v" >&2; exit 1 ;;
-          esac
-          echo "name=$v" >> "$GITHUB_OUTPUT"
-          echo "apk=onepku-android-v$v.apk" >> "$GITHUB_OUTPUT"
+          meta=app/build/outputs/apk/debug/output-metadata.json
+          v=$(jq -er '.elements[0].versionName | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' "$meta")
+          code=$(jq -er '.elements[0].versionCode | numbers' "$meta")
+          echo "apk=onepku-android-v$v-b$code.apk" >> "$GITHUB_OUTPUT"
 
       - name: Rename APK
         env:
