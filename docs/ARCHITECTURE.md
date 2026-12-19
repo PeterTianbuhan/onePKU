@@ -42,14 +42,14 @@ React 页面  ──useResource({kind:"scores"})──▶  src/lib/api.ts  call(
 
 ### 核心 `crates/campus-core/`
 
-`lib.rs` 里的 `Request` 枚举是前端能调用的全部命令，`serde(tag="kind")` 与前端 `kind` 字段一一对应。`owner()` 决定一个请求属于哪个服务账号（course / treehole / campuscard / bdkj / public），`fingerprint()` 用该服务的会话文件做账号指纹，缓存键和下载目录都带这个指纹，换账号即失效。
+`lib.rs` 里的 `Request` 枚举是前端能调用的全部命令，`serde(tag="kind")` 与前端 `kind` 字段一一对应。`owner()` 决定请求属于哪个服务，`fingerprint()` 用来发现请求期间的会话变动。桌面资源快照按请求保存，同一台电脑上的不同账号共用一份。回放、下载和字幕另有身份校验。
 
 | 模块                          | 职责                                                                       |
 | ----------------------------- | -------------------------------------------------------------------------- |
 | `lib.rs`                      | 请求枚举、`execute()` 的超时（75 秒）、缓存读写与旧数据回退、错误分类      |
 | `auth.rs`                     | 扫码登录状态机、短信二次验证，凭证写入 PKU CLI 的会话目录                  |
 | `maintenance.rs`              | 保持登录：15 分钟一次的空闲会话检查、失败退避、偏好持久化                  |
-| `storage.rs`                  | `resources-v1.json` 持久缓存，30 天上限，按账号隔离，启动时恢复            |
+| `storage.rs`                  | `resources-v1.json` 持久缓存，30 天上限，单用户一份，启动时恢复            |
 | `study.rs`                    | 课程、回放列表、教学网成绩、课程通知，以及给原文窗口的 Cookie 提取         |
 | `downloads.rs`                | 下载队列（3 并发、200 任务上限）、去重、版本号、SHA-256 元数据、HLS 转 MP4 |
 | `materials.rs`                | 本机资料导入、打开、移到废纸篓                                             |
@@ -95,7 +95,7 @@ Rust 核心使用 `directories` 查询操作系统目录；Tauri/WebView2 有单
 
 1. 前端只调用 `Request` 里的命令；新增命令要同时决定 `owner()`、是否 `cacheable()`、是否需要登录。
 2. 凭证只在核心与 PKU CLI 会话目录之间流动。原文窗口的 Cookie 注入是唯一例外，且只对目标域。
-3. 读失败保留同账号旧数据并标 `stale`；认证失败清空私有缓存并让 `Resource` 显示重新登录。
+3. 读取失败可回退到上次的快照，标记为 `stale`。认证过期时可尝试自动重登一次，失败后停止并保留快照。
 4. 写操作要有持久记录、幂等 ID、回执核对；不自动重发。
 5. 空状态只来自成功的空结果。部分失败要进 `warnings`。
 6. 时间统一 Asia/Shanghai；来源没有时间就不推断。
