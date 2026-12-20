@@ -16,7 +16,7 @@ type SyncResponse = {
   records?: ProgressRecord[];
 };
 
-const PUSH_DEBOUNCE_MS = 20_000;
+const PUSH_INTERVAL_MS = 20_000;
 
 export function progressInstant(value: string): number {
   const parsed = Date.parse(value);
@@ -179,9 +179,9 @@ export function useProgressSync({
     writeSyncRecord(key, merged);
     dirty.current = true;
     if (opts?.flush) flush();
-    else if (settled.current) {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(flush, PUSH_DEBOUNCE_MS);
+    else if (settled.current && timer.current === undefined) {
+      // 播放器约每 5 秒保存一次。连续播放时保留第一次定下的发送时间。
+      timer.current = setTimeout(flush, PUSH_INTERVAL_MS);
     }
   }
 
