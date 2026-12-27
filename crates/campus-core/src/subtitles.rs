@@ -161,7 +161,36 @@ fn cached_model(hub: &Path, spec: &ModelSpec) -> Option<PathBuf> {
         .into_iter()
         .find(|p| p.join("config.json").is_file() && p.join(spec.weight).is_file())
 }
+const QWEN_ID: &str = "qwen3-asr";
+const QWEN_LABEL: &str = "Qwen3-ASR 1.7B · 本机";
+
+// The installer keeps this adapter and its two snapshots in the same venv.
+// Switching to Whisper changes the selected model but keeps that venv.
+fn installed_qwen(p: &Provider) -> Option<PathBuf> {
+    if !native_install_supported() || !p.python.ends_with("bin/python") {
+        return None;
+    }
+    let dir = p.python.parent()?.parent()?.join("qwen3");
+    let complete = dir.join("provider.py").is_file()
+        && ["asr", "aligner"].iter().all(|role| {
+            let model = dir.join(role);
+            [
+                "config.json",
+                "model.safetensors",
+                "vocab.json",
+                "merges.txt",
+                "tokenizer_config.json",
+                "preprocessor_config.json",
+            ]
+            .iter()
+            .all(|file| model.join(file).is_file())
+        });
+    complete.then_some(dir)
+}
 fn selected_model(p: &Provider, hub: &Path) -> String {
+    if p.engine == QWEN_ID && native_install_supported() {
+        return QWEN_ID.into();
+    }
     MODELS
         .iter()
         .find(|spec| {
@@ -184,6 +213,12 @@ fn provider_problem(p: &Provider) -> Option<&'static str> {
         .any(|path| !platform::executable(path))
     {
         return Some("本机字幕组件尚未安装，仍可导入 SRT / VTT。可在设置中查看安装步骤。");
+    }
+    if p.engine == QWEN_ID && native_install_supported() {
+        return (!installed_qwen(p).is_some_and(|dir| {
+            dir == Path::new(&p.model) && p.adapter.as_ref() == Some(&dir.join("provider.py"))
+        }))
+        .then_some("Qwen3 识别或时间对齐组件不完整，请重新安装或选择其他模型。");
     }
     if let Some(adapter) = &p.adapter {
         return (!adapter.is_file()).then_some("字幕适配器文件不存在，请检查本机配置。");
@@ -214,13 +249,32 @@ fn model_settings(p: &Provider, hub: &Path) -> Value {
         .filter(|spec| cached_model(hub, spec).is_some())
         .map(|spec| json!({"id":spec.id,"label":spec.label,"hint":spec.hint}))
         .collect();
+    if installed_qwen(p).is_some() {
+        models.insert(
+            0,
+            json!({"id":QWEN_ID,"label":QWEN_LABEL,"hint":"按语音对齐中英文字幕。"}),
+        );
+    }
     if !models.iter().any(|m| m["id"] == current) {
         models.insert(0, json!({"id":current,"label":p.label,"hint":"当前配置"}));
     }
-    json!({"model":current,"models":models,"available":provider_problem(p).is_none(),"custom":p.adapter.is_some(),"nativeInstallSupported":native_install_supported(),"setupMessage":provider_problem(p)})
+    let problem = provider_problem(p);
+    json!({
+        "model": current, "models": models, "available": problem.is_none(),
+        "custom": p.adapter.is_some() && current != QWEN_ID,
+        "nativeInstallSupported": native_install_supported(), "setupMessage": problem
+    })
 }
 fn select_model(mut p: Provider, id: &str, hub: &Path) -> Result<Provider> {
     if id == selected_model(&p, hub) {
+        return Ok(p);
+    }
+    if id == QWEN_ID {
+        let dir = installed_qwen(&p).ok_or_else(|| anyhow!("请先安装 Qwen3 字幕组件"))?;
+        p.label = QWEN_LABEL.into();
+        p.engine = QWEN_ID.into();
+        p.adapter = Some(dir.join("provider.py"));
+        p.model = dir.to_string_lossy().into_owned();
         return Ok(p);
     }
     let spec = MODELS

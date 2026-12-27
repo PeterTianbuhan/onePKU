@@ -61,7 +61,9 @@ export default function SubtitleSettings() {
                 "本机字幕组件尚未安装，仍可在播放器导入字幕文件。")
         }
         control={
-          data?.available ? (
+          data &&
+          (data.available ||
+            (data.model === "qwen3-asr" && data.models.length > 1)) ? (
             <select
               aria-label="识别模型"
               value={data.model}
@@ -86,20 +88,28 @@ export default function SubtitleSettings() {
           </summary>
           <div className="setting-details-body">
             <p>
-              Apple Silicon Mac、macOS 14 或以上。安装 Belle
-              中文模型与独立运行环境，模型约 864
-              MB。仅安装时联网，识别时音频不上传。
+              Apple Silicon Mac、macOS 14 或以上。Qwen3-ASR
+              识别中英文并对齐字幕。已安装 Xcode
+              命令行工具时，还会从回放画面提取课件术语。两个模型共约 3.74
+              GB。仅安装时联网，音频和画面不上传。
             </p>
             <p>
               需要先安装 uv 和 ffmpeg（<code>brew install uv ffmpeg</code>
               ），然后在 OnePKU 源码目录运行：
             </p>
             <pre>
-              <code>bash scripts/subtitles/install.sh</code>
+              <code>
+                bash scripts/subtitles/install.sh --model qwen3 --replace
+              </code>
             </pre>
             <p>
-              排查问题在命令末尾加 <code>--check</code>；修复已有配置加{" "}
-              <code>--replace</code>，旧环境与配置备份保留。
+              检查通过后切换模型，保留旧环境、配置备份和已有字幕。要更新旧字幕，在回放里点「字幕
+              → 更多 → 重新生成」。
+            </p>
+            <p>
+              也可将 <code>qwen3</code> 换成 <code>belle</code> 安装较小的 Belle
+              中文模型（约 864 MB）。只检查当前环境可运行{" "}
+              <code>bash scripts/subtitles/install.sh --check</code>。
             </p>
             <button
               className="button"

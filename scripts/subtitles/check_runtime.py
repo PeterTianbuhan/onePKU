@@ -1,6 +1,7 @@
 """Offline check in the configured interpreter; does not read campus data."""
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 
@@ -16,9 +17,20 @@ from silero_vad import load_silero_vad
 torch.set_num_threads(1)
 vad = load_silero_vad()
 vad(torch.zeros(512), 16000)
-if config.get("adapter"):
+if config.get("engine") == "qwen3-asr":
+    from mlx_audio.stt import load
+    root = Path(config["model"])
+    adapter = root / "provider.py"
+    if config.get("adapter") != str(adapter) or not adapter.is_file():
+        raise RuntimeError("Qwen3 字幕适配器缺失")
+    samples = np.zeros(16000, dtype=np.float32)
+    load(root / "asr").generate(samples, language="Chinese", max_tokens=8)
+    aligned = load(root / "aligner").generate(samples, text="测试", language="Chinese")
+    if len(aligned.items) != 2:
+        raise RuntimeError("Qwen3 时间对齐检查失败")
+elif config.get("adapter"):
     raise RuntimeError("自定义适配器请保留原配置并单独验证；安装工具仅检查内置识别引擎")
-if config.get("engine", "mlx-whisper") == "mlx-audio":
+elif config.get("engine", "mlx-whisper") == "mlx-audio":
     from mlx_audio.stt import load
     model = load(config["model"])
     # Exercise the actual decoder/tokenizer, not just the file/import checks.

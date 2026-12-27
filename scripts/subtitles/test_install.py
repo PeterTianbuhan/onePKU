@@ -35,7 +35,7 @@ class InstallationTests(unittest.TestCase):
             path = root / "subtitles-provider.json"
             original = b'{"python":"/missing/python"}'
             path.write_bytes(original)
-            args = install.argparse.Namespace(data_dir=root, check=False, replace=False)
+            args = install.argparse.Namespace(data_dir=root, check=False, replace=False, model=None)
             with patch.object(install.platform, "system", return_value="Darwin"), \
                  patch.object(install.platform, "machine", return_value="arm64"), \
                  patch.object(install, "run") as run:
