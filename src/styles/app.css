@@ -2315,6 +2315,17 @@ input[type="checkbox"] {
   padding: 10px 18px;
   font-size: 13px;
 }
+.replay-surface > .replay-error {
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+  justify-content: center;
+  color: var(--text);
+  text-align: center;
+}
+.replay-surface > .replay-error span {
+  color: #fff;
+}
 .replay-footer {
   padding: 10px 18px;
   color: var(--muted);

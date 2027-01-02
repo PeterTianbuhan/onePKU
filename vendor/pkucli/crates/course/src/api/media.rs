@@ -10,9 +10,11 @@ use tokio::io::AsyncWriteExt;
 
 fn retryable_media_error(error: &anyhow::Error) -> bool {
     error.downcast_ref::<reqwest::Error>().is_some_and(|e| {
+        // 这里只重试媒体 GET。连接在响应头前断开是 Request，分片没读完是 Decode。
         e.is_timeout()
-            || e.is_connect()
+            || e.is_request()
             || e.is_body()
+            || e.is_decode()
             || e.status()
                 .is_some_and(|s| s.as_u16() == 429 || s.is_server_error())
     })
@@ -35,7 +37,7 @@ fn media_failure(error: &anyhow::Error) -> anyhow::Error {
                 status.as_u16()
             );
         }
-        return anyhow!("视频网络连接失败，已自动重试；已下载分片已保留");
+        return anyhow!("视频网络连接失败，已下载分片已保留，请稍后重试");
     }
     anyhow!("视频片段读取失败：{}", error)
 }

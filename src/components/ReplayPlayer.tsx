@@ -429,6 +429,32 @@ export default function ReplayPlayer({
   const percent = status?.segments
     ? Math.round((status.completed / status.segments) * 1000) / 10
     : 0;
+  const playbackAlert = (error || (status?.offline && !status.complete)) && (
+    <div className="replay-error" role="alert">
+      <span>{error || "当前仅能播放已缓存的部分"}</span>
+      {needsAuth ? (
+        <Button
+          variant="primary"
+          disabled={connecting}
+          onClick={() => {
+            setConnecting(true);
+            setNeedsAuth(false);
+            void connectHaoxue()
+              .catch(() => setError("登录窗口未能打开，请重试"))
+              .finally(() => {
+                setConnecting(false);
+                // 连上之后从断点重新起播，不用手动再点一次。
+                setRetry((value) => value + 1);
+              });
+          }}
+        >
+          连接课堂实录
+        </Button>
+      ) : (
+        <Button onClick={() => setRetry((v) => v + 1)}>重试连接</Button>
+      )}
+    </div>
+  );
   return (
     <section className="replay-player" aria-label="本地回放播放器">
       <div className="replay-heading">
@@ -504,6 +530,7 @@ export default function ReplayPlayer({
               }
             }}
           />
+          {!playback && playbackAlert}
           {waiting && !error && (
             <div className="replay-loading" role="status">
               {playback ? "正在缓冲…" : "正在连接回放…"}
@@ -747,32 +774,7 @@ export default function ReplayPlayer({
               </div>
             </div>
           )}
-          {(error || (status?.offline && !status.complete)) && (
-            <div className="replay-error" role="alert">
-              <span>{error || "当前仅能播放已缓存的部分"}</span>
-              {needsAuth ? (
-                <Button
-                  variant="primary"
-                  disabled={connecting}
-                  onClick={() => {
-                    setConnecting(true);
-                    setNeedsAuth(false);
-                    void connectHaoxue()
-                      .catch(() => setError("登录窗口未能打开，请重试"))
-                      .finally(() => {
-                        setConnecting(false);
-                        // 连上之后从断点重新起播，不用手动再点一次。
-                        setRetry((value) => value + 1);
-                      });
-                  }}
-                >
-                  连接课堂实录
-                </Button>
-              ) : (
-                <Button onClick={() => setRetry((v) => v + 1)}>重试连接</Button>
-              )}
-            </div>
-          )}
+          {playback && playbackAlert}
         </div>
       </div>
     </section>

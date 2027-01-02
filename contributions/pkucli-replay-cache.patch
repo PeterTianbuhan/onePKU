@@ -150,10 +150,10 @@ index 02f43c6..eb80dcc 100644
          let doc = Html::parse_document(
              r#"<ul id="content_listContainer"><li id="contentListItem:_7_1"><h3><a href="/webapps/assignment/uploadAssignment?content_id=_7_1&amp;course_id=_1_1">Lab</a></h3></li><li id="contentListItem:_8_1"><h3><a href="/bbcswebdav/xid-8_1">lecture.pdf</a></h3></li></ul>"#,
 diff --git a/vendor/pkucli/crates/course/src/api/media.rs b/vendor/pkucli/crates/course/src/api/media.rs
-index 65671e3..6fa2857 100644
+index 65671e3..52fc6bc 100644
 --- a/vendor/pkucli/crates/course/src/api/media.rs
 +++ b/vendor/pkucli/crates/course/src/api/media.rs
-@@ -1,12 +1,171 @@
+@@ -1,12 +1,173 @@
  //! Reusable, cancellable recording download. No shell, no overwrite, and no
  //! playlist URLs are passed to ffmpeg: it only reads a local merged stream.
  use super::*;
@@ -166,9 +166,11 @@ index 65671e3..6fa2857 100644
  
 +fn retryable_media_error(error: &anyhow::Error) -> bool {
 +    error.downcast_ref::<reqwest::Error>().is_some_and(|e| {
++        // 这里只重试媒体 GET。连接在响应头前断开是 Request，分片没读完是 Decode。
 +        e.is_timeout()
-+            || e.is_connect()
++            || e.is_request()
 +            || e.is_body()
++            || e.is_decode()
 +            || e.status()
 +                .is_some_and(|s| s.as_u16() == 429 || s.is_server_error())
 +    })
@@ -191,7 +193,7 @@ index 65671e3..6fa2857 100644
 +                status.as_u16()
 +            );
 +        }
-+        return anyhow!("视频网络连接失败，已自动重试；已下载分片已保留");
++        return anyhow!("视频网络连接失败，已下载分片已保留，请稍后重试");
 +    }
 +    anyhow!("视频片段读取失败：{}", error)
 +}
@@ -325,7 +327,7 @@ index 65671e3..6fa2857 100644
  #[derive(Clone, Debug, serde::Serialize)]
  pub struct MediaProgress {
      pub phase: &'static str,
-@@ -23,6 +182,15 @@ pub struct PlaybackPart {
+@@ -23,6 +184,15 @@ pub struct PlaybackPart {
  }
  pub struct PlaybackMedia {
      pub parts: Vec<PlaybackPart>,
@@ -341,7 +343,7 @@ index 65671e3..6fa2857 100644
  }
  fn transport_stream(bytes: &[u8]) -> bool {
      bytes.len() >= 188 && bytes.len() % 188 == 0 && bytes.iter().step_by(188).all(|b| *b == 0x47)
-@@ -105,7 +273,11 @@ impl CourseApi {
+@@ -105,7 +275,11 @@ impl CourseApi {
                  encryption,
              });
          }
@@ -354,7 +356,7 @@ index 65671e3..6fa2857 100644
      }
      pub async fn playback_part(&self, part: &PlaybackPart) -> Result<Vec<u8>> {
          let mut bytes = self
-@@ -119,7 +291,19 @@ impl CourseApi {
+@@ -119,7 +293,19 @@ impl CourseApi {
          }
          Ok(bytes)
      }
@@ -375,7 +377,7 @@ index 65671e3..6fa2857 100644
          media_url(url)?;
          let mut response = self
              .client
-@@ -141,20 +325,38 @@ impl CourseApi {
+@@ -141,20 +327,38 @@ impl CourseApi {
          }
          Ok(data)
      }
@@ -415,7 +417,7 @@ index 65671e3..6fa2857 100644
          progress(MediaProgress {
              phase: "preparing",
              bytes: 0,
-@@ -169,6 +371,17 @@ impl CourseApi {
+@@ -169,6 +373,17 @@ impl CourseApi {
          if detail.playlist.segments.len() > 10000 {
              return Err(anyhow!("回放过长，请在原站下载"));
          }
@@ -433,7 +435,7 @@ index 65671e3..6fa2857 100644
          let parent = output.parent().context("下载目录无效")?;
          std::fs::create_dir_all(parent)?;
          let dir = parent.join(format!(".onepku-media-{:032x}", rand::random::<u128>()));
-@@ -182,6 +395,10 @@ impl CourseApi {
+@@ -182,6 +397,10 @@ impl CourseApi {
          let merged = dir.join("merged.ts");
          let mut file = tokio::fs::File::create(&merged).await?;
          let mut bytes = 0u64;
@@ -444,7 +446,7 @@ index 65671e3..6fa2857 100644
          let mut key: Option<m3u8_rs::Key> = None;
          let mut key_cache: HashMap<String, [u8; 16]> = HashMap::new();
          let mut parts = Vec::new();
-@@ -195,6 +412,8 @@ impl CourseApi {
+@@ -195,6 +414,8 @@ impl CourseApi {
              if let Some(k) = &seg.key {
                  key = Some(k.clone());
              }
@@ -453,7 +455,7 @@ index 65671e3..6fa2857 100644
              let source = detail.base_url.join(&seg.uri)?;
              let mut encryption = None;
              if let Some(k) = &key {
-@@ -223,15 +442,28 @@ impl CourseApi {
+@@ -223,15 +444,28 @@ impl CourseApi {
          }
          use futures::{stream, StreamExt};
          let mut chunks = stream::iter(parts)
@@ -490,7 +492,7 @@ index 65671e3..6fa2857 100644
              })
              .buffered(4);
          while let Some(part) = chunks.next().await {
-@@ -244,10 +476,11 @@ impl CourseApi {
+@@ -244,10 +478,11 @@ impl CourseApi {
                  return Err(anyhow!("视频超过 8 GB，请在原站下载"));
              }
              file.write_all(&data).await?;
@@ -504,7 +506,7 @@ index 65671e3..6fa2857 100644
                  total: detail.playlist.segments.len(),
              });
          }
-@@ -267,7 +500,8 @@ impl CourseApi {
+@@ -267,7 +502,8 @@ impl CourseApi {
          let mut command = tokio::process::Command::new(ffmpeg);
          #[cfg(windows)]
          command.creation_flags(0x08000000); // CREATE_NO_WINDOW
@@ -514,7 +516,7 @@ index 65671e3..6fa2857 100644
                  "-nostdin",
                  "-n",
                  "-hide_banner",
-@@ -305,6 +539,136 @@ impl CourseApi {
+@@ -305,6 +541,136 @@ impl CourseApi {
  #[cfg(test)]
  mod tests {
      use super::*;

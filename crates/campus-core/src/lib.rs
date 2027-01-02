@@ -523,6 +523,8 @@ fn problem(e: anyhow::Error) -> Problem {
         ("auth", "登录已失效，请重新登录")
     } else if s.contains("timed out") || s.contains("超时") || s.contains("elapsed") {
         ("timeout", "响应超时，可以稍后重试")
+    } else if s.starts_with("视频播放列表获取失败") {
+        ("unavailable", "未能从学校视频服务获取播放列表，请重试连接")
     } else if [
         "请选择不超过",
         "文件超出",
@@ -1381,8 +1383,10 @@ mod tests {
     }
     #[test]
     fn errors_do_not_leak_urls_or_tokens() {
-        let p = problem(anyhow!("GET https://host?token=secret failed"));
-        assert!(!p.message.contains("secret"));
-        assert!(!p.message.contains("https"));
+        for prefix in ["GET ", "视频播放列表获取失败："] {
+            let p = problem(anyhow!("{prefix}https://host?token=secret failed"));
+            assert!(!p.message.contains("secret"));
+            assert!(!p.message.contains("https"));
+        }
     }
 }
